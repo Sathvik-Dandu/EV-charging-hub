@@ -93,7 +93,7 @@ export class SessionsService {
     if (charger.status === 'CHARGING') {
       await this.chargerStatus.change(session.chargerId, 'AVAILABLE', `Session ${id} completed`);
     }
-    await this.audit.log(user.id, 'STOP', 'ChargingSession', id, { energyKwh: live.energyKwh, total: bill.totalAmount });
+    this.audit.log(user.id, 'STOP', 'ChargingSession', id, { energyKwh: live.energyKwh, total: bill.totalAmount });
     this.events.emit(EVENTS.SESSION_UPDATED, { id, status: 'COMPLETED' });
     return completed;
   }
@@ -157,7 +157,7 @@ export class SessionsService {
 
   private async afterStart(session: { id: number; chargerId: number }, user: AuthUser) {
     await this.chargerStatus.change(session.chargerId, 'CHARGING', `Session ${session.id} started`);
-    await this.audit.log(user.id, 'START', 'ChargingSession', session.id);
+    this.audit.log(user.id, 'START', 'ChargingSession', session.id);
     this.events.emit(EVENTS.SESSION_UPDATED, { id: session.id, status: 'ACTIVE' });
     return session;
   }

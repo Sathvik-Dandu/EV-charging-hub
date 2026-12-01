@@ -1,8 +1,7 @@
 import { Link as RouterLink, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { AppBar, Avatar, Box, Button, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Stack, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { AppBar, Avatar, Box, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Stack, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import MenuRounded from '@mui/icons-material/MenuRounded';
 import LogoutRounded from '@mui/icons-material/LogoutRounded';
-import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { useAppDispatch, useAppSelector } from '../../app/store';
 import { setSidebar } from '../../features/uiSlice';
 import { loggedOut } from '../../features/authSlice';
@@ -30,8 +29,9 @@ export default function AppLayout() {
   const items = NAV_ITEMS.filter((item) => can(user.role, item.permission));
   const current = items.find((i) => location.pathname.startsWith(i.path));
 
-  const logout = async () => {
-    await authApi.logout().catch(() => undefined);
+  const token = useAppSelector((s) => s.auth.accessToken);
+  const logout = () => {
+    authApi.logout(token).catch(() => undefined);
     dispatch(loggedOut());
     queryClient.clear();
     navigate('/login', { replace: true, state: {} });
@@ -115,9 +115,6 @@ export default function AppLayout() {
                 {socketConnected ? 'Live' : 'Offline'}
               </Typography>
             </Stack>
-            <Button component={RouterLink} to="/" endIcon={<OpenInNewRounded fontSize="small" />} color="inherit" sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
-              View site
-            </Button>
           </Toolbar>
         </AppBar>
         <Box component="main" sx={{ p: { xs: 2, md: 4 }, maxWidth: 1400, mx: 'auto' }}>

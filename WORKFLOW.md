@@ -100,7 +100,7 @@ TECHNICIAN     sign up → approved → My work queue: Start work → Resolve (c
 | Screen (client file) | API | Server |
 |---|---|---|
 | Home `pages/public/HomePage.tsx` (sections #find #host #platform #resources) | `GET /api/stations` (includes each station's prices) | `stations.service.ts search()` |
-| Find a charger section `components/public/FindChargers.tsx` | `GET /api/stations?city=&connector=&available=`, `GET /api/stations/cities` | `stations.service.ts search() / cities()` |
+| Find a charger section `components/public/FindChargers.tsx` | `GET /api/stations?city=&connector=`, `GET /api/stations/cities` | `stations.service.ts search() / cities()` |
 | Sign in `pages/LoginPage.tsx` | `POST /api/auth/login` | `auth.service.ts login()` |
 | Sign up `pages/RegisterPage.tsx` | `POST /api/auth/register` | `auth.service.ts register()` |
 

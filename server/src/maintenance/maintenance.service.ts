@@ -55,7 +55,7 @@ export class MaintenanceService {
       await this.bookings.cancel(booking.id, { ...user, role: ROLES.ADMIN }, 'Charger fault reported, please rebook');
     }
 
-    await this.audit.log(user.id, 'CREATE', 'MaintenanceTicket', ticket.id, { cancelledBookings: affected.length });
+    this.audit.log(user.id, 'CREATE', 'MaintenanceTicket', ticket.id, { cancelledBookings: affected.length });
     this.events.emit(EVENTS.TICKET_UPDATED, { id: ticket.id, status: ticket.status });
     return ticket;
   }
@@ -71,7 +71,7 @@ export class MaintenanceService {
       data: { assignedToId: technicianId },
       include: ticketInclude,
     });
-    await this.audit.log(user.id, 'ASSIGN', 'MaintenanceTicket', id, { technicianId });
+    this.audit.log(user.id, 'ASSIGN', 'MaintenanceTicket', id, { technicianId });
     this.events.emit(EVENTS.TICKET_UPDATED, { id, status: updated.status });
     return updated;
   }
@@ -104,7 +104,7 @@ export class MaintenanceService {
       if (!stillOpen) await this.chargerStatus.change(ticket.chargerId, 'AVAILABLE', `Repaired via ${ticket.ticketNo}`);
     }
 
-    await this.audit.log(user.id, 'STATUS', 'MaintenanceTicket', id, { status: dto.status });
+    this.audit.log(user.id, 'STATUS', 'MaintenanceTicket', id, { status: dto.status });
     this.events.emit(EVENTS.TICKET_UPDATED, { id, status: dto.status });
     return updated;
   }

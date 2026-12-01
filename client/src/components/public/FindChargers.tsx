@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Button, Card, CardContent, Divider, FormControlLabel, Grid, MenuItem, Skeleton, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Divider, Grid, MenuItem, Skeleton, Stack, TextField, Typography } from '@mui/material';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import { stationApi } from '../../api/endpoints';
@@ -19,14 +19,13 @@ export default function FindChargers({ city }: { city: string }) {
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
   const [connector, setConnector] = useState<ConnectorType | ''>('');
-  const [available, setAvailable] = useState(false);
   const [cityFilter, setCityFilter] = useState('');
   const [booking, setBooking] = useState<{ station: Station; charger: Charger } | null>(null);
   const activeCity = cityFilter || city;
   const { data: cities = [] } = useQuery({ queryKey: ['cities'], queryFn: stationApi.cities });
   const { data: stations, isLoading } = useQuery({
-    queryKey: ['stations', 'public', activeCity, connector, available],
-    queryFn: () => stationApi.search({ city: activeCity, connector, available }),
+    queryKey: ['stations', 'public', activeCity, connector],
+    queryFn: () => stationApi.search({ city: activeCity, connector }),
   });
   const canBook = can(user?.role, 'bookings:create');
 
@@ -56,7 +55,6 @@ export default function FindChargers({ city }: { city: string }) {
                 </MenuItem>
               ))}
             </TextField>
-            <FormControlLabel control={<Switch checked={available} onChange={(e) => setAvailable(e.target.checked)} />} label="Available now" />
           </Stack>
         </CardContent>
       </Card>

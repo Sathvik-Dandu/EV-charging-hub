@@ -191,6 +191,12 @@ EV-charging-hub/
 11. Every charger status change is timestamped.
 12. Only admins manage users; only station owners set prices.
 
+## ⚡ Speed
+- Database connections stay open (and are opened at startup), so no click waits for a new connection.
+- Related rows load in one SQL query (Prisma `relationJoins`), and audit logs are written in the background.
+- Logout is instant: the browser signs out right away and tells the server in the background.
+- **Host the database near your users.** Each query travels to the database and back. From India, a Supabase project in Sydney takes about 0.37 s per round trip; one in **Mumbai (ap-south-1)** takes a fraction of that. A local PostgreSQL takes about 1 ms.
+
 ## ⚠️ Known limitations
 
 - Payments use a **mock gateway**; no real money moves.

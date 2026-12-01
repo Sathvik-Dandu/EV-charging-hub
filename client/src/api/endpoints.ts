@@ -26,16 +26,15 @@ export const authApi = {
   login: (body: { email: string; password: string }) => post<AuthResponse>('/auth/login', body),
   register: (body: { fullName: string; email: string; phone?: string; password: string; role: string; organization?: string }) =>
     post<RegisterResponse>('/auth/register', body),
-  logout: () => post('/auth/logout'),
+  logout: (token: string | null) => api.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } }),
 };
 
 export const stationApi = {
-  search: (params: { city?: string; connector?: ConnectorType | ''; available?: boolean; manage?: boolean }) =>
+  search: (params: { city?: string; connector?: ConnectorType | ''; manage?: boolean }) =>
     get<Station[]>('/stations', {
       ...params,
       city: params.city || undefined,
       connector: params.connector || undefined,
-      available: params.available || undefined,
       manage: params.manage || undefined,
     }),
   cities: () => get<string[]>('/stations/cities'),

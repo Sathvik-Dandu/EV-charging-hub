@@ -16,7 +16,7 @@ export class EnquiriesService {
 
   async create(dto: CreateEnquiryDto, user: AuthUser) {
     const enquiry = await this.prisma.enquiry.create({ data: { ...dto, userId: user.id }, include: enquiryInclude });
-    await this.audit.log(user.id, 'CREATE', 'Enquiry', enquiry.id, { category: dto.category });
+    this.audit.log(user.id, 'CREATE', 'Enquiry', enquiry.id, { category: dto.category });
     return enquiry;
   }
 
@@ -34,7 +34,7 @@ export class EnquiriesService {
       data: { status: dto.status, ...(dto.reply && { reply: dto.reply, repliedAt: new Date() }) },
       include: enquiryInclude,
     });
-    await this.audit.log(managerId, 'REPLY', 'Enquiry', id, { status: dto.status });
+    this.audit.log(managerId, 'REPLY', 'Enquiry', id, { status: dto.status });
     return enquiry;
   }
 }

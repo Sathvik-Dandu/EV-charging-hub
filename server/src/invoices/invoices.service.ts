@@ -51,7 +51,7 @@ export class InvoicesService {
       data: { paymentStatus: 'PAID', paymentRef: result.reference, paidAt: new Date() },
       include: invoiceInclude,
     });
-    await this.audit.log(user.id, 'PAY', 'Invoice', id, { method, amount: invoice.totalAmount });
+    this.audit.log(user.id, 'PAY', 'Invoice', id, { method, amount: invoice.totalAmount });
     return paid;
   }
 }

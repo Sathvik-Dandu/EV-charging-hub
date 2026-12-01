@@ -120,7 +120,7 @@ export default function RegisterPage() {
             helperText={errors.confirmPassword?.message}
           />
           <Button type="submit" variant="contained" size="large" disabled={formState.isSubmitting}>
-            {role === 'EV_OWNER' ? 'Create account' : 'Send request'}
+            {formState.isSubmitting ? (role === 'EV_OWNER' ? 'Creating account…' : 'Sending request…') : role === 'EV_OWNER' ? 'Create account' : 'Send request'}
           </Button>
         </Stack>
       </Box>

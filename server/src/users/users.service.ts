@@ -18,6 +18,9 @@ const publicFields = {
   role: { select: { name: true } },
 };
 
+// Without the role relation, an update is one SQL statement instead of a small transaction.
+const { role: _role, ...rowFields } = publicFields;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -41,9 +44,9 @@ export class UsersService {
     const user = await this.prisma.user.update({
       where: { id },
       data: { approvalStatus: 'APPROVED', rejectionReason: null },
-      select: publicFields,
+      select: rowFields,
     });
-    await this.audit.log(adminId, 'APPROVE', 'User', id);
+    this.audit.log(adminId, 'APPROVE', 'User', id);
     return user;
   }
 
@@ -51,9 +54,9 @@ export class UsersService {
     const user = await this.prisma.user.update({
       where: { id },
       data: { approvalStatus: 'REJECTED', rejectionReason: reason, refreshTokenHash: null },
-      select: publicFields,
+      select: rowFields,
     });
-    await this.audit.log(adminId, 'REJECT', 'User', id, { reason });
+    this.audit.log(adminId, 'REJECT', 'User', id, { reason });
     return user;
   }
 
@@ -84,7 +87,7 @@ export class UsersService {
       },
       select: publicFields,
     });
-    await this.audit.log(adminId, 'CREATE', 'User', user.id, { role: dto.role });
+    this.audit.log(adminId, 'CREATE', 'User', user.id, { role: dto.role });
     return user;
   }
 
@@ -96,7 +99,7 @@ export class UsersService {
       data: { roleId: role.id, refreshTokenHash: null },
       select: publicFields,
     });
-    await this.audit.log(adminId, 'CHANGE_ROLE', 'User', id, { role: roleName });
+    this.audit.log(adminId, 'CHANGE_ROLE', 'User', id, { role: roleName });
     return user;
   }
 
@@ -105,9 +108,9 @@ export class UsersService {
     const user = await this.prisma.user.update({
       where: { id },
       data: { isActive, refreshTokenHash: isActive ? undefined : null },
-      select: publicFields,
+      select: rowFields,
     });
-    await this.audit.log(adminId, isActive ? 'ACTIVATE' : 'DEACTIVATE', 'User', id);
+    this.audit.log(adminId, isActive ? 'ACTIVATE' : 'DEACTIVATE', 'User', id);
     return user;
   }
 }

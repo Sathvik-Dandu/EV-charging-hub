@@ -25,19 +25,18 @@ export class ChargersService {
     const code = dto.code.toUpperCase();
     const powerError = chargerPowerError(dto.connectorType, dto.powerKw);
     if (powerError) throw new BadRequestException(powerError);
-    if (await this.prisma.charger.findUnique({ where: { code } })) {
-      throw new ConflictException(`Charger ID ${code} already exists`);
-    }
-    const station = await this.prisma.station.findUnique({ where: { id: dto.stationId } });
+    const [duplicate, station] = await Promise.all([
+      this.prisma.charger.findUnique({ where: { code }, select: { id: true } }),
+      this.prisma.station.findUnique({ where: { id: dto.stationId }, include: { prices: { where: { connectorType: dto.connectorType } } } }),
+    ]);
+    if (duplicate) throw new ConflictException(`Charger ID ${code} already exists`);
     if (!station) throw new NotFoundException('Station not found');
     if (!ownsStation(user, station)) throw new ForbiddenException('You can only add chargers to your own stations');
 
     const { pricePerKwh, ...chargerData } = dto;
     const key = { stationId: dto.stationId, connectorType: dto.connectorType };
     const hasPrice = pricePerKwh !== undefined;
-    if (!hasPrice && !(await this.prisma.price.findUnique({ where: { stationId_connectorType: key } }))) {
-      throw new BadRequestException('Set the price per kWh for this charging type');
-    }
+    if (!hasPrice && station.prices.length === 0) throw new BadRequestException('Set the price per kWh for this charging type');
 
     const charger = await this.prisma.$transaction(async (tx) => {
       if (hasPrice) {
@@ -51,7 +50,7 @@ export class ChargersService {
         data: { ...chargerData, code, statusLogs: { create: { toStatus: 'AVAILABLE', reason: 'Charger registered' } } },
       });
     });
-    await this.audit.log(user.id, 'CREATE', 'Charger', charger.id, { code });
+    this.audit.log(user.id, 'CREATE', 'Charger', charger.id, { code });
     return charger;
   }
 
@@ -60,7 +59,7 @@ export class ChargersService {
     if (!existing) throw new NotFoundException('Charger not found');
     if (!ownsStation(user, existing.station)) throw new ForbiddenException('You can only change chargers at your own stations');
     const charger = await this.prisma.charger.update({ where: { id }, data: { isActive } });
-    await this.audit.log(user.id, isActive ? 'ACTIVATE' : 'DEACTIVATE', 'Charger', id);
+    this.audit.log(user.id, isActive ? 'ACTIVATE' : 'DEACTIVATE', 'Charger', id);
     return charger;
   }
 

@@ -76,7 +76,7 @@ export class BookingsService {
       );
 
       await this.scheduleJobs(booking.id, start);
-      await this.audit.log(user.id, 'CREATE', 'Booking', booking.id, { reference: booking.reference });
+      this.audit.log(user.id, 'CREATE', 'Booking', booking.id, { reference: booking.reference });
       this.events.emit(EVENTS.BOOKING_UPDATED, { id: booking.id, status: booking.status });
       return booking;
     });
@@ -101,7 +101,7 @@ export class BookingsService {
       );
       await this.releaseChargerIfReserved(booking.chargerId, 'Booking rescheduled');
       await this.scheduleJobs(id, start);
-      await this.audit.log(user.id, 'RESCHEDULE', 'Booking', id, { startTime: start });
+      this.audit.log(user.id, 'RESCHEDULE', 'Booking', id, { startTime: start });
       this.events.emit(EVENTS.BOOKING_UPDATED, { id, status: updated.status });
       return updated;
     });
@@ -120,7 +120,7 @@ export class BookingsService {
     });
     await this.removeJobs(id);
     await this.releaseChargerIfReserved(booking.chargerId, 'Booking cancelled');
-    await this.audit.log(user.id, 'CANCEL', 'Booking', id, { reason });
+    this.audit.log(user.id, 'CANCEL', 'Booking', id, { reason });
     this.events.emit(EVENTS.BOOKING_UPDATED, { id, status: 'CANCELLED' });
     return updated;
   }
@@ -146,7 +146,7 @@ export class BookingsService {
         },
       });
       await this.releaseChargerIfReserved(booking.chargerId, `No-show on booking ${booking.reference}`);
-      await this.audit.log(null, 'NO_SHOW', 'Booking', booking.id);
+      this.audit.log(null, 'NO_SHOW', 'Booking', booking.id);
       this.events.emit(EVENTS.BOOKING_UPDATED, { id: booking.id, status: 'NO_SHOW' });
     }
     return expired.length;

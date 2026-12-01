@@ -7,14 +7,12 @@ import {
   CardContent,
   Chip,
   Divider,
-  FormControlLabel,
   Grid,
   IconButton,
   MenuItem,
   Paper,
   Skeleton,
   Stack,
-  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -51,7 +49,7 @@ export default function StationsPage() {
   const canBook = can(role, 'bookings:create');
   const canReport = can(role, 'tickets:create');
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<{ city: string; connector: ConnectorType | ''; available: boolean }>({ city: '', connector: '', available: false });
+  const [filters, setFilters] = useState<{ city: string; connector: ConnectorType | '' }>({ city: '', connector: '' });
   const [booking, setBooking] = useState<{ station: Station; charger: Charger } | null>(null);
   const [faultCharger, setFaultCharger] = useState<number | undefined>();
   const [faultOpen, setFaultOpen] = useState(false);
@@ -111,10 +109,6 @@ export default function StationsPage() {
               </MenuItem>
             ))}
           </TextField>
-          <FormControlLabel
-            control={<Switch checked={filters.available} onChange={(e) => setFilters({ ...filters, available: e.target.checked })} />}
-            label="Available now"
-          />
           <Box sx={{ flex: 1 }} />
           <Stack direction="row" spacing={1.5}>
             {Object.entries(chargerStatusColors).map(([status, color]) => (

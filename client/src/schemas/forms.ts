@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { CONNECTOR_SPECS } from '../config/connectors';
 
 export const CONNECTORS = ['CCS2', 'CHADEMO', 'TYPE2', 'BHARAT_DC001', 'BHARAT_AC001'] as const;
 export const SLOT_DURATIONS = [30, 60, 90, 120] as const;
@@ -81,53 +80,6 @@ export const bookingSchema = z.object({
   time: z.string().min(1, 'Select a start time'),
   durationMinutes: z.coerce.number<string>(),
 });
-
-export const stationSchema = z.object({
-  code: z.string().regex(/^[A-Z]{3}-\d{3}$/, 'Format: BLR-005'),
-  name: z.string().min(3, 'Name is required'),
-  address: z.string().min(5, 'Address is required'),
-  city: z.string().min(2, 'City is required'),
-  latitude: z.coerce.number<string>().min(-90).max(90),
-  longitude: z.coerce.number<string>().min(-180).max(180),
-  opensAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:mm'),
-  closesAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:mm'),
-});
-
-const priceText = z.string().trim();
-
-function checkPrice(ctx: z.RefinementCtx, path: (string | number)[], price: string, required: boolean) {
-  if (!price) {
-    if (required) ctx.addIssue({ code: 'custom', path, message: 'Price is required' });
-    return;
-  }
-  const p = Number(price);
-  if (Number.isNaN(p) || p < 1 || p > 100) ctx.addIssue({ code: 'custom', path, message: 'Enter ₹1–100 per kWh' });
-}
-
-export const chargerSchema = (pricedTypes: readonly string[] = []) => z
-  .object({
-    code: z.string().regex(/^[A-Z]{3}-\d{3}-C\d{1,2}$/, 'Format: BLR-005-C1'),
-    connectorType: z.enum(CONNECTORS),
-    powerKw: z.coerce.number<string>().positive('Enter the power rating'),
-    pricePerKwh: priceText,
-  })
-  .superRefine((v, ctx) => {
-    if (!pricedTypes.includes(v.connectorType)) checkPrice(ctx, ['pricePerKwh'], v.pricePerKwh, true);
-    const spec = CONNECTOR_SPECS[v.connectorType];
-    if (v.powerKw < spec.minKw || v.powerKw > spec.maxKw) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['powerKw'],
-        message: spec.minKw === spec.maxKw ? `${spec.label} is rated at exactly ${spec.minKw} kW` : `${spec.label} must be ${spec.minKw}–${spec.maxKw} kW`,
-      });
-    }
-  });
-
-export const pricesSchema = (typesInUse: readonly string[] = []) => z
-  .object({ prices: z.record(z.enum(CONNECTORS), priceText) })
-  .superRefine((v, ctx) => {
-    for (const type of CONNECTORS) checkPrice(ctx, ['prices', type], v.prices[type] ?? '', typesInUse.includes(type));
-  });
 
 export const userSchema = z.object({
   fullName,

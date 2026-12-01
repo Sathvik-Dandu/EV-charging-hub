@@ -10,30 +10,31 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class CreateStationDto {
   @ApiProperty({ example: 'BLR-005' })
-  @Matches(/^[A-Z]{3}-\d{3}$/, { message: 'Station code must look like BLR-005' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @Matches(/^[A-Z]{3}-\d{3}$/, { message: 'Station ID must look like BLR-005' })
   code: string;
 
   @ApiProperty({ example: 'Koramangala Charge Point' })
-  @IsString()
-  @MinLength(3)
+  @IsString({ message: 'Station name is required' })
+  @MinLength(3, { message: 'Station name needs at least 3 characters' })
   name: string;
 
   @ApiProperty({ example: '80 Feet Road, Koramangala' })
-  @IsString()
-  @MinLength(5)
+  @IsString({ message: 'Address is required' })
+  @MinLength(5, { message: 'Address needs at least 5 characters' })
   address: string;
 
   @ApiProperty({ example: 'Bengaluru' })
-  @IsString()
-  @MinLength(2)
+  @IsString({ message: 'City is required' })
+  @MinLength(2, { message: 'City is required' })
   city: string;
 
   @ApiProperty({ example: 12.9352 })
-  @IsLatitude()
+  @IsLatitude({ message: 'Latitude must be between -90 and 90' })
   latitude: number;
 
   @ApiProperty({ example: 77.6245 })
-  @IsLongitude()
+  @IsLongitude({ message: 'Longitude must be between -180 and 180' })
   longitude: number;
 
   @ApiProperty({ example: '06:00' })
@@ -82,12 +83,6 @@ export class StationSearchDto {
   @IsOptional()
   @IsEnum(ConnectorType)
   connector?: ConnectorType;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
-  available?: boolean;
 
   @ApiPropertyOptional({ description: 'true = management view (admin: all stations, station owner: own stations, including inactive)' })
   @IsOptional()

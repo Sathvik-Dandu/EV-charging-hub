@@ -30,14 +30,12 @@ export class StationsService {
       orderBy: { code: 'asc' },
     });
 
-    return stations
-      .map((station) => ({
-        ...station,
-        availableCount: station.chargers.filter(
-          (c) => c.status === 'AVAILABLE' && (!query.connector || c.connectorType === query.connector),
-        ).length,
-      }))
-      .filter((station) => !query.available || station.availableCount > 0);
+    return stations.map((station) => ({
+      ...station,
+      availableCount: station.chargers.filter(
+        (c) => c.status === 'AVAILABLE' && (!query.connector || c.connectorType === query.connector),
+      ).length,
+    }));
   }
 
   async cities() {
@@ -65,7 +63,7 @@ export class StationsService {
       throw new ConflictException(`Station ID ${code} already exists`);
     }
     const station = await this.prisma.station.create({ data: { ...dto, code, ownerId: user.id } });
-    await this.audit.log(user.id, 'CREATE', 'Station', station.id, { code });
+    this.audit.log(user.id, 'CREATE', 'Station', station.id, { code });
     return station;
   }
 
@@ -80,7 +78,7 @@ export class StationsService {
       where: { id },
       data: { ...dto, code: dto.code?.toUpperCase() },
     });
-    await this.audit.log(user.id, 'UPDATE', 'Station', id, dto);
+    this.audit.log(user.id, 'UPDATE', 'Station', id, dto);
     return station;
   }
 
@@ -105,7 +103,7 @@ export class StationsService {
         }),
       ),
     ]);
-    await this.audit.log(user.id, 'UPDATE_PRICES', 'Station', id, dto);
+    this.audit.log(user.id, 'UPDATE_PRICES', 'Station', id, dto);
     return this.findOne(id);
   }
 }

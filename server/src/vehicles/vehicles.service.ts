@@ -20,7 +20,7 @@ export class VehiclesService {
       throw new ConflictException('A vehicle with this registration number already exists');
     }
     const vehicle = await this.prisma.vehicle.create({ data: { ...dto, registrationNo, ownerId } });
-    await this.audit.log(ownerId, 'CREATE', 'Vehicle', vehicle.id);
+    this.audit.log(ownerId, 'CREATE', 'Vehicle', vehicle.id);
     return vehicle;
   }
 
@@ -30,7 +30,7 @@ export class VehiclesService {
     const used = await this.prisma.booking.count({ where: { vehicleId: id } });
     if (used) throw new BadRequestException('Vehicle has booking history and cannot be deleted');
     await this.prisma.vehicle.delete({ where: { id } });
-    await this.audit.log(ownerId, 'DELETE', 'Vehicle', id);
+    this.audit.log(ownerId, 'DELETE', 'Vehicle', id);
     return { message: 'Vehicle removed' };
   }
 }
