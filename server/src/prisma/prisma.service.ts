@@ -14,10 +14,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     super({ adapter: new PrismaPg(dbConnectionOptions()) });
   }
 
-  // Opening a database connection is slow (seconds on a remote database), so open a few at startup and keep them.
+  // Opening a database connection is slow (seconds on a remote database), so open a few in the background and keep them.
+  // Not awaited: the API starts listening straight away instead of waiting for every connection.
   async onModuleInit() {
     await this.$connect();
-    await Promise.all(Array.from({ length: WARM_CONNECTIONS }, () => this.$queryRaw`SELECT 1`));
+    Promise.all(Array.from({ length: WARM_CONNECTIONS }, () => this.$queryRaw`SELECT 1`)).catch(() => undefined);
     this.keepAlive = setInterval(() => this.$queryRaw`SELECT 1`.catch(() => undefined), KEEP_ALIVE_MS);
     this.keepAlive.unref();
   }
