@@ -105,6 +105,7 @@ Then fill it in:
 | Variable | Example / meaning |
 |---|---|
 | `DATABASE_URL` | **Supabase:** Dashboard → *Connect* → **Session pooler** URI, e.g. `postgresql://postgres.<project-ref>:<password>@aws-1-<region>.pooler.supabase.com:5432/postgres`. Characters such as `#` `@` `/` in the password must be URL-encoded (`#` → `%23`). **Local:** `postgresql://postgres:<password>@localhost:5432/ev_charging_hub` |
+| `DB_POOL_MAX` | Optional. Most database connections the API keeps open (default 5). The Supabase session pooler allows only 15 for the whole project, so keep it low there. |
 | `DATABASE_SSL` | `true` for Supabase, `false` for local |
 | `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` |
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Long random strings: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |

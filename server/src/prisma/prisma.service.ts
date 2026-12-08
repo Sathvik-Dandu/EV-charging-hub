@@ -1,9 +1,9 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
-import { dbConnectionOptions } from './db-config';
+import { DB_POOL_MAX, dbConnectionOptions } from './db-config';
 
-const WARM_CONNECTIONS = 10;
+const WARM_CONNECTIONS = Math.min(3, DB_POOL_MAX);
 const KEEP_ALIVE_MS = 60_000;
 
 @Injectable()

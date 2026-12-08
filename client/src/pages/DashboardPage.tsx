@@ -1,6 +1,6 @@
 import { Link as RouterLink } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Button, Grid, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Grid, Skeleton, Stack, Typography } from '@mui/material';
 import EvStationOutlined from '@mui/icons-material/EvStationOutlined';
 import ElectricalServicesOutlined from '@mui/icons-material/ElectricalServicesOutlined';
 import BoltOutlined from '@mui/icons-material/BoltOutlined';
@@ -12,6 +12,7 @@ import ForumOutlined from '@mui/icons-material/ForumOutlined';
 import HowToRegOutlined from '@mui/icons-material/HowToRegOutlined';
 import { useAppSelector } from '../app/store';
 import { overviewApi } from '../api/endpoints';
+import { errorMessage } from '../api/client';
 import type { Overview, Role } from '../api/types';
 import StatCard from '../components/common/StatCard';
 import LiveChargerGrid from './dashboard/LiveChargerGrid';
@@ -42,46 +43,47 @@ const QUICK_ACTIONS: Record<Role, { label: string; to: string }[]> = {
   ],
 };
 
-function cardsFor(role: Role, o?: Overview) {
-  const v = (n?: number) => (o ? n : '–');
+// The cards are only drawn once the numbers have arrived (a skeleton shows until then), so every value is real data.
+function cardsFor(role: Role, o: Overview) {
   const network = [
-    { title: role === 'STATION_OWNER' ? 'My stations' : 'Active stations', value: v(o?.stations), icon: <EvStationOutlined /> },
-    { title: 'Chargers available', value: o ? `${o.statusCounts.AVAILABLE} / ${o.chargers}` : '–', icon: <ElectricalServicesOutlined /> },
+    { title: role === 'STATION_OWNER' ? 'My stations' : 'Active stations', value: o.stations, icon: <EvStationOutlined /> },
+    { title: 'Chargers available', value: `${o.statusCounts.AVAILABLE} / ${o.chargers}`, icon: <ElectricalServicesOutlined /> },
   ];
   switch (role) {
     case 'EV_OWNER':
       return [
-        { title: 'My vehicles', value: v(o?.myVehicles), icon: <DirectionsCarOutlined /> },
-        { title: 'Upcoming bookings', value: o ? `${o.myUpcoming} / 2` : '–', icon: <EventAvailableOutlined />, caption: 'Maximum 2 at a time' },
-        { title: 'Charging now', value: v(o?.activeSessions), icon: <BoltOutlined /> },
-        { title: 'Unpaid invoices', value: v(o?.myPending), icon: <ReceiptLongOutlined /> },
+        { title: 'My vehicles', value: o.myVehicles, icon: <DirectionsCarOutlined /> },
+        { title: 'Upcoming bookings', value: `${o.myUpcoming} / 2`, icon: <EventAvailableOutlined />, caption: 'Maximum 2 at a time' },
+        { title: 'Charging now', value: o.activeSessions, icon: <BoltOutlined /> },
+        { title: 'Unpaid invoices', value: o.myPending, icon: <ReceiptLongOutlined /> },
       ];
     case 'TECHNICIAN':
-      return [{ title: 'My open tickets', value: v(o?.openTickets), icon: <ReportProblemOutlined /> }];
+      return [{ title: 'My open tickets', value: o.openTickets, icon: <ReportProblemOutlined /> }];
     case 'ADMIN':
-      return [{ title: 'Pending account requests', value: v(o?.pendingApprovals), icon: <HowToRegOutlined /> }, ...network];
+      return [{ title: 'Pending account requests', value: o.pendingApprovals, icon: <HowToRegOutlined /> }, ...network];
     case 'STATION_OWNER':
       return [
         ...network,
-        { title: 'Charging now', value: v(o?.activeSessions), icon: <BoltOutlined /> },
-        { title: "Today's bookings", value: v(o?.todayBookings), icon: <EventAvailableOutlined /> },
-        { title: 'Open faults', value: v(o?.openTickets), icon: <ReportProblemOutlined /> },
+        { title: 'Charging now', value: o.activeSessions, icon: <BoltOutlined /> },
+        { title: "Today's bookings", value: o.todayBookings, icon: <EventAvailableOutlined /> },
+        { title: 'Open faults', value: o.openTickets, icon: <ReportProblemOutlined /> },
       ];
     case 'MANAGER':
       return [
         ...network,
-        { title: 'Charging now', value: v(o?.activeSessions), icon: <BoltOutlined /> },
-        { title: 'Open faults', value: v(o?.openTickets), icon: <ReportProblemOutlined /> },
-        { title: "Today's bookings", value: v(o?.todayBookings), icon: <EventAvailableOutlined /> },
-        { title: 'Open enquiries', value: v(o?.openEnquiries), icon: <ForumOutlined /> },
+        { title: 'Charging now', value: o.activeSessions, icon: <BoltOutlined /> },
+        { title: 'Open faults', value: o.openTickets, icon: <ReportProblemOutlined /> },
+        { title: "Today's bookings", value: o.todayBookings, icon: <EventAvailableOutlined /> },
+        { title: 'Open enquiries', value: o.openEnquiries, icon: <ForumOutlined /> },
       ];
   }
 }
 
 export default function DashboardPage() {
   const user = useAppSelector((s) => s.auth.user)!;
-  const { data } = useQuery({ queryKey: ['overview'], queryFn: overviewApi.get, refetchInterval: 30_000 });
-  const cards = cardsFor(user.role, data);
+  const { data, isError, error, refetch, isFetching } = useQuery({ queryKey: ['overview'], queryFn: overviewApi.get, refetchInterval: 30_000 });
+  const cards = data ? cardsFor(user.role, data) : [];
+  const cardCount = { ADMIN: 3, EV_OWNER: 4, STATION_OWNER: 5, TECHNICIAN: 1, MANAGER: 6 }[user.role];
   const staff = ['ADMIN', 'STATION_OWNER', 'MANAGER'].includes(user.role);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -101,12 +103,32 @@ export default function DashboardPage() {
         </Stack>
       </Box>
 
+      {isError && !data && (
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => refetch()} disabled={isFetching}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load the overview: {errorMessage(error)}
+        </Alert>
+      )}
       <Grid container spacing={2}>
-        {cards.map((c) => (
-          <Grid key={c.title} size={{ xs: 12, sm: 6, md: 4, xl: cards.length > 4 ? 2 : 3 }}>
-            <StatCard {...c} />
-          </Grid>
-        ))}
+        {data
+          ? cards.map((c) => (
+              <Grid key={c.title} size={{ xs: 12, sm: 6, md: 4, xl: cards.length > 4 ? 2 : 3 }}>
+                <StatCard {...c} />
+              </Grid>
+            ))
+          : !isError &&
+            Array.from({ length: cardCount }, (_, i) => (
+              <Grid key={i} size={{ xs: 12, sm: 6, md: 4, xl: cardCount > 4 ? 2 : 3 }}>
+                <Skeleton variant="rounded" height={104} data-testid="overview-loading" />
+              </Grid>
+            ))}
       </Grid>
 
       {data && data.stations === 0 && (user.role === 'ADMIN' || user.role === 'STATION_OWNER') && (

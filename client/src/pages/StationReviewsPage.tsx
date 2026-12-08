@@ -57,7 +57,10 @@ export default function StationReviewsPage() {
   const [reason, setReason] = useState('');
   const { data: stations, isLoading } = useQuery({ queryKey: ['station-reviews', tab], queryFn: () => stationApi.reviews(tab) });
 
-  const refresh = () => {
+  // Take the station off the "Waiting for review" list straight away, then reload all tabs in the background.
+  // Without this, the card kept its Approve button until the reload finished (or for good if the reload failed).
+  const done = (id: number) => {
+    queryClient.setQueryData<StationReview[]>(['station-reviews', 'PENDING'], (list) => list?.filter((x) => x.id !== id));
     queryClient.invalidateQueries({ queryKey: ['station-reviews'] });
     queryClient.invalidateQueries({ queryKey: ['stations'] });
   };
@@ -65,9 +68,13 @@ export default function StationReviewsPage() {
     mutationFn: (s: StationReview) => stationApi.approve(s.id),
     onSuccess: (s) => {
       notify(`${s.code} approved. Drivers can see and book it now.`);
-      refresh();
+      done(s.id);
     },
-    onError: (e) => notify(errorMessage(e), 'error'),
+    onError: (e, s) => {
+      notify(errorMessage(e), 'error');
+      // e.g. another reviewer approved it a moment ago: reload so the list is correct
+      if (/already/i.test(errorMessage(e))) done(s.id);
+    },
   });
   const reject = useMutation({
     mutationFn: () => stationApi.reject(rejecting!.id, reason),
@@ -75,9 +82,10 @@ export default function StationReviewsPage() {
       notify(`${s.code} rejected. The owner will see your reason.`, 'warning');
       setRejecting(null);
       setReason('');
-      refresh();
+      done(s.id);
     },
   });
+  const approvingId = approve.isPending ? approve.variables?.id : undefined;
 
   return (
     <>
@@ -210,11 +218,11 @@ export default function StationReviewsPage() {
                       </Alert>
                     )}
                     <Stack direction="row" spacing={1} sx={{ mt: 2, justifyContent: 'flex-end' }}>
-                      <Button color="error" onClick={() => setRejecting(s)}>
+                      <Button color="error" onClick={() => setRejecting(s)} disabled={approvingId === s.id}>
                         Reject
                       </Button>
-                      <Button variant="contained" disabled={s.problems.length > 0 || approve.isPending} onClick={() => approve.mutate(s)}>
-                        Approve station
+                      <Button variant="contained" disabled={s.problems.length > 0 || approvingId === s.id} onClick={() => approve.mutate(s)}>
+                        {approvingId === s.id ? 'Approving…' : 'Approve station'}
                       </Button>
                     </Stack>
                   </>
