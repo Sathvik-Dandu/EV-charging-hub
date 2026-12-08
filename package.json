@@ -8,6 +8,10 @@
     "db:setup": "npm --prefix server run db:deploy && npm --prefix server run db:seed",
     "api": "npm --prefix server run dev",
     "web": "npm --prefix client run dev",
-    "test": "npm --prefix server test && npm --prefix client test"
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:e2e": "npm --prefix client run test:e2e",
+    "docker:up": "docker compose up --build -d",
+    "docker:seed": "docker compose exec server npm run db:seed",
+    "docker:down": "docker compose down"
   }
 }

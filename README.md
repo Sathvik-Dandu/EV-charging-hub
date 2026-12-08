@@ -10,25 +10,35 @@
 A full-stack platform that connects **EV drivers** with **charging stations**:
 - live charger availability,
 - conflict-free slot booking,
-- simple per-kWh billing: each station owner sets one price per kWh for each charging type,
+- per-kWh billing with two tariffs: each station owner sets a normal and a peak-hour price per kWh for each charging type, plus an idle fee when a full car stays plugged in,
 - fault tracking until a charger is repaired,
 - operational reports.
 
-It is built from the *Green Mobility Charge Hub* Business Requirement Document (BRD), covering all functional modules and all 12 core business rules.
+It is built from the *Green Mobility Charge Hub* Business Requirement Document (BRD). It covers all functional modules and the 12 core business rules. Rule 12 is adapted: station owners, not admins, set their own prices (see the rules list below).
 
 ---
 
 ## ✨ Highlights
 
-- **One-page public website.** Anyone can search stations by city, connector and availability, read charger specs and pricing, and sign up.
+- **One-page public website.** Anyone can search stations by city and connector, show only stations with a free charger (**Available now only**), find stations **near me** (browser location, 5–100 km radius, closest first, distance shown), read charger specs and pricing, and sign up.
 - **Five roles with separate responsibilities**, each with its own sign-in and its own screens and data (see the table below).
 - **Booking engine.**
   - Rejects connector mismatches and faulty chargers.
   - Prevents double bookings with a database transaction and a Redis lock.
   - Allows at most 2 upcoming bookings per driver.
   - Auto-releases no-shows after 15 minutes (BullMQ job).
-- **Prices set by station owners.** One price per kWh for each charging type at each station.
-- **Billing.** Energy delivered × price per kWh, plus 18% GST. An invoice is generated for every session.
+- **Station verification.** A new station stays hidden from drivers until an **admin or manager approves it**. The owner uploads 4 PDF proofs:
+  - identity and business proof (PAN, Aadhaar and GST registration merged into one PDF),
+  - the charger technical data sheet (power rating AC/DC, IP rating, IP54+ for outdoor units),
+  - electrical and safety readiness (DISCOM load sanction such as TGSPDCL, metering, earthing, RCCB, MCB, surge protection, emergency shut-off),
+  - commissioning records or completion photos.
+
+  The owner also enters the IP rating, DISCOM, sanction number, sanctioned load and meter number, and ticks the safety checklist. Approval is blocked until everything is in place, and the chargers' total kW must fit within the sanctioned load. An owner can have at most 2 stations waiting for review.
+- **Prices set by station owners.** A **normal** and a **peak** price per kWh for each charging type at each station (peak ≥ normal).
+- **Billing.**
+  - Energy used 18:00–22:00 (India time) is billed at the peak price; the rest at the normal price.
+  - **Idle fee.** Once the battery is full (80%), the driver has 10 free minutes to unplug, then ₹2 per minute.
+  - 18% GST on energy + idle fee. An invoice with every line is generated for every session.
 - **Live updates.** Charger status changes reach every open screen in seconds (Socket.io).
 - **Charger specs enforced:**
   - CCS2 / CHAdeMO ≥ 50 kW,
@@ -42,11 +52,11 @@ It is built from the *Green Mobility Charge Hub* Business Requirement Document (
 
 | Role | Sign-up | What they do |
 |---|---|---|
-| **Administrator** | seeded | Approves or rejects new station owner and technician accounts, manages users and roles, oversees all stations (can switch stations and chargers off) |
+| **Administrator** | seeded | Approves or rejects new station owner and technician accounts, **approves or rejects new stations** (Station reviews), manages users and roles, oversees all stations (can switch stations and chargers off) |
 | **EV Owner** | self sign-up (instant) | Adds vehicles, books slots, starts/stops charging, pays invoices, reports faults, asks for help |
-| **Station Owner** | self sign-up → **admin approval** | Adds **own** stations and chargers, **sets the prices** (one price per kWh for each charging type), sees bookings, sessions and invoices at own stations, runs on-site sessions |
+| **Station Owner** | self sign-up → **admin approval** | Adds **own** stations and chargers (each station goes live after review, with 4 PDF proofs), **sets the prices** (normal and peak price per kWh for each charging type), sees bookings, sessions and invoices at own stations, runs on-site sessions |
 | **Technician** | self sign-up → **admin approval** | Works on tickets assigned to them: Start work → Resolve (charger back online) |
-| **Operations Manager** | seeded | **Only** role that assigns maintenance and answers enquiries; network reports (utilization, revenue, faults & downtime, bookings) |
+| **Operations Manager** | seeded | **Only** role that assigns maintenance and answers enquiries; **approves or rejects new stations**; network reports (utilization, revenue, faults & downtime, bookings) |
 
 ## 🏗️ Architecture
 
@@ -67,7 +77,8 @@ It is built from the *Green Mobility Charge Hub* Business Requirement Document (
 | Backend | Node.js 22, NestJS 12, Prisma 7 (driver adapter `pg`), class-validator, JWT, bcrypt, BullMQ, Socket.io, Swagger |
 | Database | PostgreSQL, hosted on **Supabase** (local PostgreSQL also works) |
 | Queue/locks | Redis (Memurai on Windows) |
-| Tests | Vitest, React Testing Library |
+| Tests | Vitest, React Testing Library, **Playwright** (end-to-end browser tests) |
+| Containers | **Docker** + Docker Compose (PostgreSQL, Redis, API, nginx web) |
 
 ---
 
@@ -113,6 +124,15 @@ npm run api   # → http://localhost:4000/api   (Swagger: /api/docs)
 npm run web   # → http://localhost:5173
 ```
 
+### Or run everything in Docker
+Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/). No Node, PostgreSQL or Redis install needed.
+```bash
+docker compose up --build -d                  # PostgreSQL 16, Redis 7, API (migrations run on start), web app
+docker compose exec server npm run db:seed    # demo accounts (wipes existing data)
+```
+Open http://localhost:8080 (API docs: http://localhost:4000/api/docs). Stop with `docker compose down` (add `-v` to delete the database).
+Set `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` and `POSTGRES_PASSWORD` in a root `.env` file for anything beyond local use.
+
 ### Demo accounts
 Every demo password is `Password@123`.
 
@@ -125,7 +145,7 @@ Every demo password is `Password@123`.
 | Operations Manager | manager@evhub.com |
 
 The database starts **clean**: no stations. Typical first steps:
-1. As station owner, add a station, then add chargers. The first charger of each type asks for its price per kWh.
+1. As station owner, add a station, then add chargers. The first charger of each type asks for its normal and peak price per kWh.
 2. As EV owner, add a vehicle and book.
 
 ---
@@ -137,7 +157,9 @@ The database starts **clean**: no stations. Typical first steps:
 | `npm run install:all` | Installs server and client dependencies |
 | `npm run db:setup` | Applies migrations and seeds the 5 demo accounts |
 | `npm run api` / `npm run web` | Starts the API / website in watch mode |
-| `npm test` | Runs server (16) and client (5) tests |
+| `npm test` | Runs server (30) and client (5) unit tests |
+| `npm run test:e2e` | Runs the 19 Playwright browser tests (needs the API and web app; starts them if they are not running) |
+| `npm run docker:up` / `docker:seed` / `docker:down` | Starts the whole stack in Docker / loads demo accounts / stops it |
 | `npm --prefix server run db:seed` | Resets the database to the 5 demo accounts |
 | `npm --prefix server run db:studio` | Opens Prisma Studio to browse tables |
 | `npm --prefix server run db:migrate` | Creates a new migration after editing `schema.prisma` |
@@ -185,11 +207,11 @@ EV-charging-hub/
 5. Auto-cancel after a 15-minute no-show.
 6. Max 2 upcoming bookings.
 7. A session needs a booking or a free walk-in charger.
-8. One price per kWh per charging type, set by the station owner.
-9. Bill = energy × price + 18% GST.
+8. Peak-hour tariff: energy used 18:00–22:00 is billed at the station's peak price, the rest at its normal price.
+9. Idle fee: 10 free minutes after charging completes, then ₹2 per minute. Bill = normal kWh × normal price + peak kWh × peak price + idle fee, plus 18% GST.
 10. An invoice for every session.
 11. Every charger status change is timestamped.
-12. Only admins manage users; only station owners set prices.
+12. Only admins manage users and approve accounts. *Adapted from the BRD:* station owners (not admins) create their own stations and set their own prices.
 
 ## ⚡ Speed
 - Database connections stay open (and are opened at startup), so no click waits for a new connection.

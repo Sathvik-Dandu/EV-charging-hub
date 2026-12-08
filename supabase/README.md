@@ -4,8 +4,9 @@ Two SQL files, both run in **Supabase Dashboard → SQL Editor**:
 
 | File | Use it when |
 |---|---|
-| `setup.sql` | New or empty database. Creates 10 enums, 13 tables, indexes, foreign keys, the 5 roles and the 5 demo accounts |
+| `setup.sql` | New or empty database. Creates 11 enums, 14 tables, indexes, foreign keys, the 5 roles and the 5 demo accounts |
 | `update-prices.sql` | Your database was created **before** the Prices change (it still has a `Tariff` table). Keeps all data |
+| `server/prisma/migrations/20261206090000_peak_prices_idle_fee/migration.sql` | Your database has the `Price` table but no `peakPricePerKwh` column. Adds peak prices and idle fee, keeps all data. Or run `npm run db:deploy` from `server` |
 
 ## Update an existing database to simple prices (`update-prices.sql`)
 What it does, in one transaction (if any step fails, nothing changes):
@@ -35,7 +36,7 @@ npx prisma migrate resolve --applied 20261126090000_simple_prices
 If you don't want to wipe existing data, delete PART 1 from the query before clicking Run.
 
 ## After running the SQL: tell Prisma the tables exist
-Creating tables by hand skips Prisma's migration history. Mark the 4 migrations as already applied, or a later `npm run db:setup` will try to create the tables again and fail. Run this once in a terminal, from the `server` folder:
+Creating tables by hand skips Prisma's migration history. Mark the 6 migrations as already applied, or a later `npm run db:setup` will try to create the tables again and fail. Run this once in a terminal, from the `server` folder:
 
 ```powershell
 npx prisma migrate resolve --applied 20261123154242_init
@@ -48,6 +49,12 @@ npx prisma migrate resolve --applied 20261125064750_station_owners_and_support
 ```
 ```powershell
 npx prisma migrate resolve --applied 20261126090000_simple_prices
+```
+```powershell
+npx prisma migrate resolve --applied 20261206090000_peak_prices_idle_fee
+```
+```powershell
+npx prisma migrate resolve --applied 20261208090000_station_verification
 ```
 
 After this, use the normal commands. Don't run `npm run db:setup` again on this database.

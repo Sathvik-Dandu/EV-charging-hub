@@ -10,6 +10,7 @@ import GroupOutlined from '@mui/icons-material/GroupOutlined';
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
 import HowToRegOutlined from '@mui/icons-material/HowToRegOutlined';
 import TableChartOutlined from '@mui/icons-material/TableChartOutlined';
+import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
 import type { Role } from '../api/types';
 import { can, type Permission } from './permissions';
 
@@ -24,6 +25,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Overview', path: '/dashboard', icon: SpaceDashboardOutlined, permission: 'overview:view' },
   { label: 'Account requests', path: '/approvals', icon: HowToRegOutlined, permission: 'accounts:approve' },
+  { label: 'Station reviews', path: '/station-reviews', icon: FactCheckOutlined, permission: 'stations:approve' },
   { label: 'Stations', path: '/stations', icon: EvStationOutlined, permission: 'stations:view', labels: { STATION_OWNER: 'My stations' } },
   { label: 'My vehicles', path: '/vehicles', icon: DirectionsCarOutlined, permission: 'vehicles:manage' },
   { label: 'Bookings', path: '/bookings', icon: EventAvailableOutlined, permission: 'bookings:view' },

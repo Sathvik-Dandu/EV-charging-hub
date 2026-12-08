@@ -28,6 +28,13 @@ export class CreateChargerDto {
   @Min(1, { message: 'Price per kWh must be between ₹1 and ₹100' })
   @Max(BUSINESS_RULES.MAX_PRICE_PER_KWH, { message: 'Price per kWh must be between ₹1 and ₹100' })
   pricePerKwh?: number;
+
+  @ApiPropertyOptional({ example: 22, description: 'Peak-hour price per kWh. Needed together with pricePerKwh' })
+  @IsOptional()
+  @IsNumber({}, { message: 'Peak price per kWh must be a number' })
+  @Min(1, { message: 'Peak price per kWh must be between ₹1 and ₹100' })
+  @Max(BUSINESS_RULES.MAX_PRICE_PER_KWH, { message: 'Peak price per kWh must be between ₹1 and ₹100' })
+  peakPricePerKwh?: number;
 }
 
 export class ChargerActiveDto {

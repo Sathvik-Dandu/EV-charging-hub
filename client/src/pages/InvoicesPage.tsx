@@ -12,6 +12,7 @@ import { errorMessage } from '../api/client';
 import type { Invoice } from '../api/types';
 import { PAYMENT_METHODS } from '../schemas/forms';
 import { dateTime, kwh, money } from '../utils/format';
+import { invoiceLines } from '../utils/invoice';
 import PageHeader from '../components/common/PageHeader';
 import StatCard from '../components/common/StatCard';
 import StatusChip from '../components/common/StatusChip';
@@ -48,7 +49,7 @@ export default function InvoicesPage() {
 
   return (
     <>
-      <PageHeader title="Invoices" subtitle="Energy × price per kWh, plus 18% GST" />
+      <PageHeader title="Invoices" subtitle="Normal and peak-hour energy × price per kWh, idle fee, plus 18% GST" />
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         <Grid size={{ xs: 12, sm: 4 }}>
           <StatCard title="Total billed" value={money(sum(invoices))} icon={<CurrencyRupeeRounded />} caption={`${invoices.length} invoices`} />
@@ -110,8 +111,9 @@ function InvoiceDialog({ invoice, canPay, onClose }: { invoice: Invoice | null; 
           {line('Vehicle', s?.vehicle.registrationNo ?? '')}
           {s?.booking && line('Booking', s.booking.reference)}
           <Divider sx={{ my: 1 }} />
-          {line(`Energy ${s?.energyKwh ?? 0} kWh × ${money(invoice.pricePerKwh)}`, money(invoice.energyCost))}
-          {line('GST 18%', money(invoice.taxAmount))}
+          {invoiceLines(invoice).map(([label, value]) => (
+            <Box key={label}>{line(label, value)}</Box>
+          ))}
           <Divider sx={{ my: 1 }} />
           {line('Total', money(invoice.totalAmount), true)}
           {invoice.paymentRef && line('Payment ref', invoice.paymentRef)}

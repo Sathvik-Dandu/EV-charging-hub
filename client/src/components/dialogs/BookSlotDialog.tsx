@@ -8,7 +8,7 @@ import { bookingApi, chargerApi, vehicleApi } from '../../api/endpoints';
 import { errorMessage } from '../../api/client';
 import type { Charger, Station } from '../../api/types';
 import { bookingSchema, SLOT_DURATIONS } from '../../schemas/forms';
-import { priceFor } from '../../utils/prices';
+import { estimateBill, PEAK_LABEL, PRICING, priceFor, priceLabel } from '../../utils/prices';
 import { money, timeOnly } from '../../utils/format';
 import { useNotify } from '../common/Notifier';
 import { connectorLabel } from '../../config/connectors';
@@ -65,10 +65,12 @@ export default function BookSlotDialog({ open, onClose, station, charger }: Prop
   const estimate = useMemo(() => {
     if (!vehicle) return null;
     const energy = Math.min((charger.powerKw * Number(duration) * 0.92) / 60, vehicle.batteryKwh * 0.8);
+    const chargingMinutes = Math.min(Number(duration), Math.ceil((energy * 60) / (charger.powerKw * 0.92)));
     const price = priceFor(station, charger.connectorType);
-    if (!price) return null;
-    return { energy, cost: energy * price.pricePerKwh * 1.18, price };
-  }, [vehicle, duration, time, charger, station]);
+    if (!price || !time) return null;
+    const bill = estimateBill(dayjs(`${date}T${time}`).toDate(), chargingMinutes, energy, price);
+    return { energy, cost: bill.total, peakKwh: bill.peakKwh, price };
+  }, [vehicle, duration, time, date, charger, station]);
 
   const mutation = useMutation({
     mutationFn: (v: { vehicleId: number; date: string; time: string; durationMinutes: number }) =>
@@ -164,8 +166,13 @@ export default function BookSlotDialog({ open, onClose, station, charger }: Prop
                 <Typography variant="h6">
                   ~{estimate.energy.toFixed(1)} kWh · {money(estimate.cost)}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Price: {money(estimate.price.pricePerKwh)}/kWh, incl. 18% GST
+                <Typography variant="caption" color="text.secondary" component="div">
+                  Price: {priceLabel(estimate.price)}
+                  {estimate.price.peakPricePerKwh > estimate.price.pricePerKwh && ` (peak ${PEAK_LABEL})`}, incl. 18% GST
+                  {estimate.peakKwh > 0 && ` · ~${estimate.peakKwh.toFixed(1)} kWh at the peak price`}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" component="div">
+                  After the battery is full you have {PRICING.IDLE_GRACE_MINUTES} free minutes to unplug, then {money(PRICING.IDLE_FEE_PER_MINUTE)}/minute idle fee.
                 </Typography>
               </Box>
             )}

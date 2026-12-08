@@ -1,0 +1,67 @@
+# Whole Charge Hub stack in containers: PostgreSQL, Redis, NestJS API, React web app.
+#   docker compose up --build -d                        start everything (migrations run automatically)
+#   docker compose exec server npm run db:seed          load demo accounts and stations (wipes existing data)
+#   open http://localhost:8080                          web app      (API docs: http://localhost:4000/api/docs)
+#   docker compose down                                 stop   (add -v to also delete the database volume)
+# Secrets can be overridden from a root .env file or the shell (JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, POSTGRES_PASSWORD).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ev_charging_hub
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ev_charging_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build: ./server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ev_charging_hub?schema=public
+      DATABASE_SSL: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-secret-for-local-docker}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret-for-local-docker}
+      JWT_ACCESS_EXPIRES: 15m
+      JWT_REFRESH_EXPIRES: 7d
+      SIMULATION_SPEED: ${SIMULATION_SPEED:-10}
+    volumes:
+      - uploads:/app/uploads   # station proof PDFs survive container rebuilds
+    ports:
+      - "4000:4000"
+
+  client:
+    build: ./client
+    depends_on:
+      - server
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:
+  uploads:

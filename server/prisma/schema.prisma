@@ -68,6 +68,14 @@ enum EnquiryStatus {
   RESOLVED
 }
 
+// Proof documents a station owner uploads (PDF) before a station can be approved
+enum StationDocType {
+  IDENTITY_KYC
+  CHARGER_DATASHEET
+  ELECTRICAL_SAFETY
+  COMMISSIONING
+}
+
 enum TicketPriority {
   LOW
   MEDIUM
@@ -99,6 +107,8 @@ model User {
   reportedTickets  MaintenanceTicket[] @relation("ReportedBy")
   assignedTickets  MaintenanceTicket[] @relation("AssignedTo")
   ownedStations    Station[]           @relation("StationOwner")
+  reviewedStations Station[]           @relation("StationReviewer")
+  stationDocuments StationDocument[]
   enquiries        Enquiry[]
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
@@ -120,24 +130,63 @@ model Vehicle {
 }
 
 model Station {
-  id        Int       @id @default(autoincrement())
-  code      String    @unique
+  id        Int     @id @default(autoincrement())
+  code      String  @unique
   name      String
   address   String
   city      String
   latitude  Float
   longitude Float
-  opensAt   String    @default("00:00")
-  closesAt  String    @default("23:59")
-  isActive  Boolean   @default(true)
+  opensAt   String  @default("00:00")
+  closesAt  String  @default("23:59")
+  isActive  Boolean @default(true)
   ownerId   Int?
-  owner     User?     @relation("StationOwner", fields: [ownerId], references: [id])
+  owner     User?   @relation("StationOwner", fields: [ownerId], references: [id])
+
+  // Verification: a station is shown to drivers only after an admin or manager approves it
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  reviewedById    Int?
+  reviewedBy      User?          @relation("StationReviewer", fields: [reviewedById], references: [id])
+  reviewedAt      DateTime?
+
+  // Technical and electrical details, checked by the reviewer against the uploaded documents
+  isOutdoor          Boolean @default(true)
+  ipRating           String?
+  discomName         String?
+  loadSanctionNo     String?
+  sanctionedLoadKw   Float?
+  meterNo            String?
+  hasEarthing        Boolean @default(false)
+  hasRccb            Boolean @default(false)
+  hasMcb             Boolean @default(false)
+  hasSurgeProtection Boolean @default(false)
+  hasEmergencyStop   Boolean @default(false)
+
   chargers  Charger[]
   prices    Price[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  documents StationDocument[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 
   @@index([city])
+  @@index([approvalStatus])
+}
+
+// One PDF per document type per station; uploading again replaces it
+model StationDocument {
+  id           Int            @id @default(autoincrement())
+  stationId    Int
+  station      Station        @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  type         StationDocType
+  fileName     String
+  storedName   String
+  sizeBytes    Int
+  uploadedById Int
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id])
+  uploadedAt   DateTime       @default(now())
+
+  @@unique([stationId, type])
 }
 
 model Charger {
@@ -172,13 +221,14 @@ model ChargerStatusLog {
 }
 
 model Price {
-  id            Int           @id @default(autoincrement())
-  stationId     Int
-  station       Station       @relation(fields: [stationId], references: [id], onDelete: Cascade)
-  connectorType ConnectorType
-  pricePerKwh   Float
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id              Int           @id @default(autoincrement())
+  stationId       Int
+  station         Station       @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  connectorType   ConnectorType
+  pricePerKwh     Float
+  peakPricePerKwh Float
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@unique([stationId, connectorType])
 }
@@ -216,6 +266,7 @@ model ChargingSession {
   endedAt     DateTime?
   energyKwh   Float         @default(0)
   durationMin Int           @default(0)
+  idleMinutes Int           @default(0)
   status      SessionStatus @default(ACTIVE)
   invoice     Invoice?
   createdAt   DateTime      @default(now())
@@ -225,19 +276,25 @@ model ChargingSession {
 }
 
 model Invoice {
-  id            Int             @id @default(autoincrement())
-  invoiceNo     String          @unique
-  sessionId     Int             @unique
-  session       ChargingSession @relation(fields: [sessionId], references: [id])
-  pricePerKwh   Float
-  energyCost    Float
-  taxAmount     Float
-  totalAmount   Float
-  paymentStatus PaymentStatus   @default(PENDING)
-  paymentRef    String?
-  paidAt        DateTime?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id              Int             @id @default(autoincrement())
+  invoiceNo       String          @unique
+  sessionId       Int             @unique
+  session         ChargingSession @relation(fields: [sessionId], references: [id])
+  pricePerKwh     Float
+  peakPricePerKwh Float           @default(0)
+  normalKwh       Float           @default(0)
+  peakKwh         Float           @default(0)
+  energyCost      Float
+  peakCost        Float           @default(0)
+  idleMinutes     Int             @default(0)
+  idleFee         Float           @default(0)
+  taxAmount       Float
+  totalAmount     Float
+  paymentStatus   PaymentStatus   @default(PENDING)
+  paymentRef      String?
+  paidAt          DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 }
 
 model MaintenanceTicket {

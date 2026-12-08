@@ -163,6 +163,7 @@ export class BookingsService {
 
     const charger = await this.prisma.charger.findUnique({ where: { id: chargerId }, include: { station: true } });
     if (!charger || !charger.isActive || !charger.station.isActive) throw new NotFoundException('Charger not available');
+    if (charger.station.approvalStatus !== 'APPROVED') throw new BadRequestException('This station is not approved for bookings yet');
     if (charger.status === 'FAULTY') throw new BadRequestException('This charger is faulty or under maintenance');
     if (charger.connectorType !== vehicle.connectorType) {
       throw new BadRequestException(

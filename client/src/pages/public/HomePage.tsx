@@ -103,9 +103,9 @@ export default function HomePage() {
           <Box sx={{ mt: 6 }}>
             <Steps
               steps={[
-                { title: 'Find', text: 'Filter stations by city and connector. Status updates live as chargers change.' },
+                { title: 'Find', text: 'Search near you or by city and connector, and show only chargers free now. Status updates live.' },
                 { title: 'Book', text: 'Pick a 30–120 minute slot. We check your connector and block double bookings.' },
-                { title: 'Charge & pay', text: 'Start with your booking reference. The invoice is simply energy × price per kWh + GST.' },
+                { title: 'Charge & pay', text: 'Start with your booking reference. The invoice is normal and peak-hour energy × price, any idle fee, plus GST.' },
               ]}
             />
           </Box>
@@ -198,12 +198,14 @@ export default function HomePage() {
                 <CardContent sx={{ p: 3 }}>
                   <Typography variant="h6">How your bill is calculated</Typography>
                   <Typography color="text.secondary" sx={{ mt: 1 }}>
-                    Example: a CCS2 charger priced at ₹18/kWh delivers 20 kWh.
+                    Example: a CCS2 charger priced ₹18/kWh normal and ₹24/kWh peak (18:00–22:00) delivers 20 kWh, 5 kWh of it after 18:00. The car stays plugged in 15 minutes after the battery is full.
                   </Typography>
                   <Stack spacing={1} sx={{ mt: 2 }}>
                     {[
-                      ['Energy', '20 kWh × ₹18 = ₹360.00'],
-                      ['GST 18%', '₹64.80'],
+                      ['Normal energy', '15 kWh × ₹18 = ₹270.00'],
+                      ['Peak energy', '5 kWh × ₹24 = ₹120.00'],
+                      ['Idle fee', '(15 − 10 free) min × ₹2 = ₹10.00'],
+                      ['GST 18%', '₹72.00'],
                     ].map(([k, v]) => (
                       <Stack key={k} direction="row" sx={{ justifyContent: 'space-between', gap: 2 }}>
                         <Typography>{k}</Typography>
@@ -212,11 +214,11 @@ export default function HomePage() {
                     ))}
                     <Stack direction="row" sx={{ justifyContent: 'space-between', pt: 1, borderTop: `1px solid ${brand.mist}` }}>
                       <Typography variant="h6">Total</Typography>
-                      <Typography variant="h6">₹424.80</Typography>
+                      <Typography variant="h6">₹472.00</Typography>
                     </Stack>
                   </Stack>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-                    Each station owner sets their own prices per charging type. You see them on every station before you book.
+                    Each station owner sets their own normal and peak prices per charging type. You see them on every station before you book.
                   </Typography>
                 </CardContent>
               </Card>

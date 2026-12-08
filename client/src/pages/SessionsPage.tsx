@@ -12,6 +12,8 @@ import type { ChargingSession } from '../api/types';
 import { connectorLabel } from '../config/connectors';
 import { brand } from '../theme/palette';
 import { dateTime, kwh, minutesToText, money } from '../utils/format';
+import { invoiceLines } from '../utils/invoice';
+import { PRICING } from '../utils/prices';
 import PageHeader from '../components/common/PageHeader';
 import { useNotify } from '../components/common/Notifier';
 
@@ -129,6 +131,13 @@ function LiveSessionCard({ session, onStop }: { session: ChargingSession; onStop
             {minutesToText(session.durationMin)}
           </Typography>
         </Stack>
+        {session.batteryFull && (
+          <Alert severity={session.idleMinutes > PRICING.IDLE_GRACE_MINUTES ? 'warning' : 'info'} sx={{ mt: 2 }}>
+            {session.idleMinutes > PRICING.IDLE_GRACE_MINUTES
+              ? `Idle fee running: ${session.idleMinutes - PRICING.IDLE_GRACE_MINUTES} min × ${money(PRICING.IDLE_FEE_PER_MINUTE)}. Unplug and stop the session.`
+              : `Battery full. Unplug within ${PRICING.IDLE_GRACE_MINUTES - session.idleMinutes} min to avoid the idle fee.`}
+          </Alert>
+        )}
         {onStop && (
           <Button fullWidth variant="contained" color="error" startIcon={<StopCircleRounded />} sx={{ mt: 2 }} onClick={onStop}>
             Stop & generate invoice
@@ -169,9 +178,7 @@ function StopSessionDialog({ session, onClose }: { session: ChargingSession | nu
             <Stack spacing={1}>
               {[
                 ['Energy delivered', kwh(result!.energyKwh)],
-                [`Price per kWh`, money(inv.pricePerKwh)],
-                [`Energy cost`, money(inv.energyCost)],
-                ['GST 18%', money(inv.taxAmount)],
+                ...invoiceLines(inv),
               ].map(([k, v]) => (
                 <Stack key={k} direction="row" sx={{ justifyContent: 'space-between' }}>
                   <Typography color="text.secondary">{k}</Typography>
@@ -198,7 +205,7 @@ function StopSessionDialog({ session, onClose }: { session: ChargingSession | nu
             <Stack spacing={2}>
               {mutation.isError && <Alert severity="error">{errorMessage(mutation.error)}</Alert>}
               <Typography variant="body2" color="text.secondary">
-                Energy so far: <b>{kwh(session?.energyKwh ?? 0)}</b>. Stopping creates the invoice: energy × price per kWh + 18% GST.
+                Energy so far: <b>{kwh(session?.energyKwh ?? 0)}</b>. Stopping creates the invoice: normal and peak-hour energy × price per kWh, plus any idle fee, plus 18% GST.
               </Typography>
             </Stack>
           </DialogContent>

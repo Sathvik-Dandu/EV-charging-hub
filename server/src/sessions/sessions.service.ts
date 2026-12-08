@@ -10,7 +10,7 @@ import { BUSINESS_RULES, ROLES } from '../common/business-rules';
 import { generateCode } from '../common/codes';
 import { ownsStation, scope } from '../common/scope';
 import { can } from '../common/permissions';
-import { calculateBill, simulateEnergy } from './billing';
+import { calculateBill, simulateEnergy, simulationSpeed } from './billing';
 import { StartSessionDto } from './dto/session.dto';
 
 const EARLY_START_MINUTES = 30;
@@ -65,7 +65,15 @@ export class SessionsService {
     const price = session.charger.station.prices.find((p) => p.connectorType === session.charger.connectorType);
     if (!price) throw new BadRequestException(`Station has no ${session.charger.connectorType} price set`);
     const live = simulateEnergy(session.startedAt, session.charger.powerKw, session.vehicle.batteryKwh);
-    const bill = calculateBill(live.energyKwh, price.pricePerKwh);
+    const bill = calculateBill({
+      startedAt: session.startedAt,
+      durationMin: live.durationMin,
+      energyKwh: live.energyKwh,
+      idleMinutes: live.idleMinutes,
+      pricePerKwh: price.pricePerKwh,
+      peakPricePerKwh: price.peakPricePerKwh,
+      minuteMs: 60_000 / simulationSpeed(),
+    });
 
     const completed = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.chargingSession.update({
@@ -75,6 +83,7 @@ export class SessionsService {
           endedAt: new Date(),
           energyKwh: live.energyKwh,
           durationMin: live.durationMin,
+          idleMinutes: live.idleMinutes,
           invoice: {
             create: {
               invoiceNo: generateCode('INV'),
@@ -93,7 +102,7 @@ export class SessionsService {
     if (charger.status === 'CHARGING') {
       await this.chargerStatus.change(session.chargerId, 'AVAILABLE', `Session ${id} completed`);
     }
-    this.audit.log(user.id, 'STOP', 'ChargingSession', id, { energyKwh: live.energyKwh, total: bill.totalAmount });
+    this.audit.log(user.id, 'STOP', 'ChargingSession', id, { energyKwh: live.energyKwh, idleMinutes: live.idleMinutes, total: bill.totalAmount });
     this.events.emit(EVENTS.SESSION_UPDATED, { id, status: 'COMPLETED' });
     return completed;
   }
@@ -130,9 +139,10 @@ export class SessionsService {
 
   private async startWalkIn(chargerId: number, vehicleId: number, user: AuthUser) {
     return this.redis.withLock(`charger:${chargerId}`, async () => {
-      const charger = await this.prisma.charger.findUnique({ where: { id: chargerId } });
+      const charger = await this.prisma.charger.findUnique({ where: { id: chargerId }, include: { station: true } });
       const vehicle = await this.prisma.vehicle.findUnique({ where: { id: vehicleId } });
       if (!charger || !vehicle) throw new NotFoundException('Charger or vehicle not found');
+      if (charger.station.approvalStatus !== 'APPROVED') throw new BadRequestException('This station is not approved for charging yet');
       if (user.role === ROLES.EV_OWNER && vehicle.ownerId !== user.id) throw new ForbiddenException('Not your vehicle');
       if (charger.status !== 'AVAILABLE') throw new BadRequestException('Walk-in charging needs an available charger');
       if (charger.connectorType !== vehicle.connectorType) {

@@ -10,3 +10,7 @@ coverage/
 .claude/
 .env.*
 !.env.example
+playwright-report/
+test-results/
+# Station proof documents (PAN, Aadhaar, GST...) are private: never commit them
+server/uploads/

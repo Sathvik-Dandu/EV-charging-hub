@@ -26,7 +26,8 @@ A shop or library app is mostly add/edit/delete screens. This project has **12 B
 | No double booking of a charger | Needs a **database transaction + Redis lock** so two people clicking "Book" at the same moment can't both win |
 | Connector must match the vehicle | Cross-checks two different tables before saving |
 | Auto-cancel after 15 minutes no-show | Needs **background jobs** (BullMQ) that run on a timer, not on a button click |
-| Station-owner prices + GST | Each owner sets one price per kWh for each charging type; the bill is energy × price + 18% GST |
+| Station-owner prices + GST | Each owner sets a normal and a peak (18:00–22:00) price per kWh for each charging type; the bill is normal kWh × normal price + peak kWh × peak price + idle fee + 18% GST |
+| Find stations fast | "Available now only" filter and "Near me" search (browser location, radius, closest first) |
 | Every status change logged with time | An **audit trail**, as in real enterprise software |
 | Charger power limits per type | CCS2/CHAdeMO ≥ 50 kW, Type 2 ≥ 22 kW, Bharat DC-001 = 15 kW, Bharat AC-001 = 10 kW |
 
@@ -34,7 +35,7 @@ A shop or library app is mostly add/edit/delete screens. This project has **12 B
 Admin, EV owner, station owner, technician and manager each see **different screens and different data**. That lets me demonstrate:
 - **Role-based access control** (who can press which button),
 - **data scoping** (a station owner sees only their own stations),
-- an **approval workflow** (the admin approves new station owners and technicians).
+- an **approval workflow** (the admin approves new station owners and technicians, and an admin or manager approves every new station after checking its PDF proofs).
 
 Most alternative themes have only "user" and "admin".
 
@@ -43,11 +44,11 @@ Most alternative themes have only "user" and "admin".
 |---|---|
 | Frontend (React, forms, validation, state) | Booking dialog, live sign-up validation, role-based menus |
 | Backend REST API | 50+ endpoints, documented in Swagger |
-| Relational database design | 13 related tables with unique keys, foreign keys and indexes |
+| Relational database design | 14 related tables with unique keys, foreign keys and indexes |
 | Real-time updates | Charger status changes reach every screen within seconds (Socket.io) |
 | Background processing | No-show auto-release via a Redis queue |
 | Security | Hashed passwords, JWT tokens, permissions on every request |
-| Testing | Unit tests for billing, booking rules, charger specs and permissions |
+| Testing | Unit tests for billing, booking rules, station verification, charger specs and permissions; Playwright browser tests |
 
 ### 1.5 It matches the evaluation criteria
 The BRD's marks go to functional coverage, architecture, backend, database design, booking engine logic, security and reports. Every one of those areas has something concrete to show in this project.
@@ -56,7 +57,7 @@ The BRD's marks go to functional coverage, architecture, backend, database desig
 A panel can watch it work end to end in about 5 minutes:
 1. A driver books a slot.
 2. The charging meter climbs live.
-3. An invoice is generated: energy × price per kWh + GST.
+3. An invoice is generated: normal and peak energy × their prices, idle fee, + GST.
 4. A fault is reported, and the charger turns red on every screen.
 5. A technician fixes it, and the charger turns green again.
 
@@ -91,6 +92,8 @@ Think of the app as a **restaurant**:
 | Security | **JWT tokens + bcrypt** | bcrypt scrambles passwords; a JWT is the "wristband" proving who you are on each request | A wristband at an event |
 | API docs | **Swagger** | A web page listing every API endpoint, at http://localhost:4000/api/docs | The menu card |
 | Tests | **Vitest** + React Testing Library | Automatically checks billing, rules and forms (`npm test`) | A taste test before serving |
+| Browser tests | **Playwright** | Opens a real Chrome, signs in as each role and clicks through filters, booking, prices and invoices (`npm run test:e2e`) | A mystery shopper |
+| Containers | **Docker** + Docker Compose | Packs PostgreSQL, Redis, the API and the website into containers that start with one command | A lunchbox with every dish packed |
 
 ### How one click travels
 ```
@@ -164,14 +167,15 @@ Validation limits are enforced by the server DTOs (`server/src/*/dto`, `server/s
 | createdAt / updatedAt | timestamp | automatic |
 
 ### 3.4 Price (set by the station owner)
-One row per station **and** charging type. Example: BLR-001 has a CCS2 row (₹20) and a Type 2 row (₹14).
+One row per station **and** charging type. Example: BLR-001 has a CCS2 row (₹20 normal, ₹26 peak) and a Type 2 row (₹14 / ₹14).
 
 | Column | Type | Rules / limits |
 |---|---|---|
 | id | Int PK | auto |
 | stationId | Int FK → Station | deleting a station deletes its prices (`ON DELETE CASCADE`) |
 | connectorType | enum | CCS2, CHADEMO, TYPE2, BHARAT_DC001, BHARAT_AC001 |
-| pricePerKwh | double | ₹ per kWh, 1–100 |
+| pricePerKwh | double | normal ₹ per kWh, 1–100 |
+| peakPricePerKwh | double | ₹ per kWh for energy used 18:00–22:00 (India time), 1–100, **at least** pricePerKwh |
 | createdAt / updatedAt | timestamp | automatic |
 
 **Unique** on (stationId, connectorType): a station can't have two prices for the same type. Every charging type that has a charger at the station must have a price.
@@ -189,7 +193,32 @@ One row per station **and** charging type. Example: BLR-001 has a CCS2 row (₹2
 | opensAt / closesAt | text | `HH:mm` (00:00–23:59); defaults 00:00 and 23:59 |
 | isActive | boolean | default true |
 | ownerId | Int FK → User, optional | the station owner who added it (only station owners add stations) |
+| approvalStatus | ApprovalStatus | PENDING (new, hidden from drivers) / APPROVED / REJECTED; indexed |
+| rejectionReason | text, optional | shown to the owner when rejected (min 5 characters) |
+| reviewedById / reviewedAt | Int FK → User, optional / timestamp | the admin or manager who decided, and when |
+| isOutdoor | boolean | default true; outdoor units need IP54 or higher |
+| ipRating | text, optional | `IP` + 2 digits, e.g. IP55 |
+| discomName / loadSanctionNo / meterNo | text, optional | electricity board (e.g. TGSPDCL), load sanction number, meter number |
+| sanctionedLoadKw | double, optional | ≥ 1 kW; the active chargers' total kW must fit within it |
+| hasEarthing / hasRccb / hasMcb / hasSurgeProtection / hasEmergencyStop | boolean | safety checklist, default false; all must be true to approve |
 | createdAt / updatedAt | timestamp | automatic |
+
+The technical fields can be saved empty, but a station can only be approved when they are all filled in and the 4 documents are uploaded (`server/src/stations/station-review.ts`).
+
+### 3.5b StationDocument (proof PDFs)
+| Column | Type | Rules / limits |
+|---|---|---|
+| id | Int PK | auto |
+| stationId | Int FK → Station | deleted with the station |
+| type | StationDocType | IDENTITY_KYC (PAN + Aadhaar + GST in one PDF), CHARGER_DATASHEET, ELECTRICAL_SAFETY, COMMISSIONING |
+| fileName | text | the name the owner uploaded (max 200 characters) |
+| storedName | text | random file name on the server, never sent to the browser |
+| sizeBytes | integer | PDF only, max 10 MB |
+| uploadedById | Int FK → User | the station owner |
+| uploadedAt | timestamp | automatic |
+| | | **unique (stationId, type)**: one PDF per type; uploading again replaces it |
+
+Files live in `server/uploads/station-documents/<stationId>/` (git-ignored, private). Only the owner, admins and managers can open them through the API.
 
 ### 3.6 Charger
 | Column | Type | Rules / limits |
@@ -238,6 +267,7 @@ Each EV owner can have **at most 2** CONFIRMED future bookings.
 | startedAt / endedAt | timestamp | endedAt is filled when stopped |
 | energyKwh | double | default 0; capped at 80% of battery capacity |
 | durationMin | integer | charging minutes |
+| idleMinutes | integer | default 0; minutes plugged in after the battery was full |
 | status | enum | ACTIVE (default), COMPLETED |
 | createdAt / updatedAt | timestamp | automatic |
 
@@ -248,8 +278,13 @@ Each EV owner can have **at most 2** CONFIRMED future bookings.
 | invoiceNo | text, **unique** | generated, e.g. `INV-261125-K2P4` |
 | sessionId | Int FK → ChargingSession, **unique** | exactly one invoice per session |
 | pricePerKwh | double | the price used for this bill (copied, so later price changes don't alter old invoices) |
-| energyCost | double | energy kWh × pricePerKwh, rounded to 2 decimals |
-| taxAmount | double | 18% GST |
+| peakPricePerKwh | double | the peak price used (copied) |
+| normalKwh / peakKwh | double | energy used outside / inside 18:00–22:00 |
+| energyCost | double | normalKwh × pricePerKwh, rounded to 2 decimals |
+| peakCost | double | peakKwh × peakPricePerKwh |
+| idleMinutes | integer | chargeable idle minutes (beyond the 10 free minutes) |
+| idleFee | double | idleMinutes × ₹2 |
+| taxAmount | double | 18% GST on energyCost + peakCost + idleFee |
 | totalAmount | double | ₹ total |
 | paymentStatus | enum | PENDING (default), PAID |
 | paymentRef | text, optional | mock payment reference, e.g. `PAY-UPI-…` |
@@ -298,8 +333,9 @@ Each EV owner can have **at most 2** CONFIRMED future bookings.
 ### 3.14 How the tables connect
 ```
 Role 1──* User 1──* Vehicle 1──* Booking *──1 Charger *──1 Station 1──* Price (one per charging type)
-          │  │                      │ 0..1        │            │
-          │  │                      ▼             │            └── ownerId → User (station owner)
+          │  │                      │ 0..1        │            ├──* StationDocument (4 proof PDFs)
+          │  │                      ▼             │            ├── ownerId → User (station owner)
+          │  │                                    │            └── reviewedById → User (admin / manager)
           │  │              ChargingSession 1──1 Invoice
           │  │                                    │
           │  └──* Enquiry                         ├──* ChargerStatusLog
@@ -390,7 +426,7 @@ This downloads everything in `server/package.json` and `client/package.json` int
 ```powershell
 npm run db:setup
 ```
-This creates all 13 tables from the migrations, then adds the 5 roles and 5 demo accounts.
+This creates all 14 tables from the migrations, then adds the 5 roles and 5 demo accounts.
 
 Setup is complete.
 

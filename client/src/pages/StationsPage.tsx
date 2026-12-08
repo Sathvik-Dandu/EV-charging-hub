@@ -9,11 +9,9 @@ import {
   Divider,
   Grid,
   IconButton,
-  MenuItem,
   Paper,
   Skeleton,
   Stack,
-  TextField,
   Tooltip,
   Typography,
   alpha,
@@ -24,19 +22,22 @@ import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import ReportProblemOutlined from '@mui/icons-material/ReportProblemOutlined';
 import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
 import CurrencyRupeeRounded from '@mui/icons-material/CurrencyRupeeRounded';
+import NearMeRounded from '@mui/icons-material/NearMeRounded';
+import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import { useAppSelector } from '../app/store';
 import { chargerApi, stationApi } from '../api/endpoints';
-import type { Charger, ConnectorType, Station } from '../api/types';
-import { CONNECTORS, connectorLabel } from '../config/connectors';
+import type { Charger, Station } from '../api/types';
+import { connectorLabel } from '../config/connectors';
 import { can } from '../config/permissions';
 import { chargerStatusColors } from '../theme/palette';
-import { money } from '../utils/format';
-import { priceFor } from '../utils/prices';
+import { priceFor, priceLabel } from '../utils/prices';
+import StationFilters, { emptyStationFilters, toSearch, type StationFilterValue } from '../components/common/StationFilters';
 import PageHeader from '../components/common/PageHeader';
 import StatusChip from '../components/common/StatusChip';
 import BookSlotDialog from '../components/dialogs/BookSlotDialog';
 import ReportFaultDialog from '../components/dialogs/ReportFaultDialog';
 import { AddChargerDialog, AddStationDialog, PricesDialog } from '../components/dialogs/StationDialogs';
+import { ApprovalChip, StationVerificationDialog } from '../components/dialogs/StationVerification';
 
 export default function StationsPage() {
   const role = useAppSelector((s) => s.auth.user!.role);
@@ -49,16 +50,17 @@ export default function StationsPage() {
   const canBook = can(role, 'bookings:create');
   const canReport = can(role, 'tickets:create');
   const queryClient = useQueryClient();
-  const [filters, setFilters] = useState<{ city: string; connector: ConnectorType | '' }>({ city: '', connector: '' });
+  const [filters, setFilters] = useState<StationFilterValue>(emptyStationFilters);
   const [booking, setBooking] = useState<{ station: Station; charger: Charger } | null>(null);
   const [faultCharger, setFaultCharger] = useState<number | undefined>();
   const [faultOpen, setFaultOpen] = useState(false);
   const [addStation, setAddStation] = useState(false);
   const [addChargerTo, setAddChargerTo] = useState<Station | null>(null);
   const [pricesFor, setPricesFor] = useState<Station | null>(null);
+  const [verifyId, setVerifyId] = useState<number | null>(null);
 
   const { data: cities = [] } = useQuery({ queryKey: ['cities'], queryFn: stationApi.cities });
-  const { data: stations, isLoading } = useQuery({ queryKey: ['stations', filters], queryFn: () => stationApi.search({ ...filters, manage: isManager }) });
+  const { data: stations, isLoading } = useQuery({ queryKey: ['stations', filters], queryFn: () => stationApi.search({ ...toSearch(filters), manage: isManager }) });
 
   const toggleCharger = useMutation({
     mutationFn: (c: Charger) => chargerApi.setActive(c.id, !c.isActive),
@@ -71,10 +73,10 @@ export default function StationsPage() {
         title={isOwner ? 'My stations' : 'Charging stations'}
         subtitle={
           isOwner
-            ? 'Add your stations and chargers. They are listed for drivers as soon as you save them.'
+            ? 'Add your stations and chargers. An admin or manager checks your documents before drivers can see a new station.'
             : role === 'ADMIN'
               ? 'Every station on the network, including inactive ones'
-              : 'Find nearby stations by city, connector type and live availability'
+              : 'Find stations near you, or by city, connector type and live availability'
         }
         action={
           canAddStation && (
@@ -87,28 +89,7 @@ export default function StationsPage() {
 
       <Paper variant="outlined" sx={{ p: 2, mb: 3, borderRadius: 4 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
-          <TextField select label="City" value={filters.city} onChange={(e) => setFilters({ ...filters, city: e.target.value })} sx={{ maxWidth: { md: 220 } }}>
-            <MenuItem value="">All cities</MenuItem>
-            {cities.map((c) => (
-              <MenuItem key={c} value={c}>
-                {c}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            label="Connector"
-            value={filters.connector}
-            onChange={(e) => setFilters({ ...filters, connector: e.target.value as ConnectorType | '' })}
-            sx={{ maxWidth: { md: 220 } }}
-          >
-            <MenuItem value="">All connectors</MenuItem>
-            {CONNECTORS.map((c) => (
-              <MenuItem key={c} value={c}>
-                {connectorLabel(c)}
-              </MenuItem>
-            ))}
-          </TextField>
+          <StationFilters value={filters} onChange={setFilters} cities={cities} />
           <Box sx={{ flex: 1 }} />
           <Stack direction="row" spacing={1.5}>
             {Object.entries(chargerStatusColors).map(([status, color]) => (
@@ -148,6 +129,11 @@ export default function StationsPage() {
                       {station.name}
                     </Typography>
                   </Box>
+                  <Stack direction="row" spacing={0.75}>
+                  <ApprovalChip station={station} />
+                  {station.distanceKm !== undefined && (
+                    <Chip icon={<NearMeRounded />} label={`${station.distanceKm} km`} size="small" variant="outlined" />
+                  )}
                   <Chip
                     label={`${station.availableCount} free`}
                     size="small"
@@ -156,6 +142,7 @@ export default function StationsPage() {
                       color: station.availableCount ? 'success.main' : 'error.main',
                     }}
                   />
+                  </Stack>
                 </Stack>
                 <Stack spacing={0.5} sx={{ mt: 1.5, color: 'text.secondary' }}>
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
@@ -176,6 +163,11 @@ export default function StationsPage() {
                     </Typography>
                   )}
                 </Stack>
+                {station.approvalStatus === 'REJECTED' && station.rejectionReason && (
+                  <Typography variant="body2" sx={{ mt: 1.5, color: 'error.main' }}>
+                    Rejected: {station.rejectionReason}
+                  </Typography>
+                )}
                 {station.chargers.length === 0 && (
                   <Typography variant="body2" sx={{ mt: 2, color: 'warning.main' }}>
                     No chargers yet. Drivers can't book this station until you add one.
@@ -191,7 +183,7 @@ export default function StationsPage() {
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           {connectorLabel(charger.connectorType)} · {charger.powerKw} kW
-                          {priceFor(station, charger.connectorType) && ` · ${money(priceFor(station, charger.connectorType)!.pricePerKwh)}/kWh`}
+                          {priceFor(station, charger.connectorType) && ` · ${priceLabel(priceFor(station, charger.connectorType)!)}`}
                         </Typography>
                       </Box>
                       <StatusChip value={charger.status} />
@@ -230,7 +222,7 @@ export default function StationsPage() {
                   ))}
                 </Stack>
                 {(canAddCharger || canSetPrices) && (
-                  <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+                  <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap' }} useFlexGap>
                     {canAddCharger && (
                       <Button size="small" startIcon={<AddRounded />} onClick={() => setAddChargerTo(station)}>
                         Add charger
@@ -239,6 +231,11 @@ export default function StationsPage() {
                     {canSetPrices && (
                       <Button size="small" startIcon={<CurrencyRupeeRounded />} onClick={() => setPricesFor(station)}>
                         Prices
+                      </Button>
+                    )}
+                    {isOwner && (
+                      <Button size="small" startIcon={<VerifiedUserOutlined />} onClick={() => setVerifyId(station.id)}>
+                        Verification
                       </Button>
                     )}
                   </Stack>
@@ -254,6 +251,9 @@ export default function StationsPage() {
       <AddStationDialog open={addStation} onClose={() => setAddStation(false)} />
       <AddChargerDialog key={addChargerTo?.id} station={addChargerTo} onClose={() => setAddChargerTo(null)} />
       {pricesFor && <PricesDialog station={pricesFor} onClose={() => setPricesFor(null)} />}
+      {verifyId && stations?.find((s) => s.id === verifyId) && (
+        <StationVerificationDialog key={verifyId} station={stations.find((s) => s.id === verifyId)!} onClose={() => setVerifyId(null)} />
+      )}
     </>
   );
 }

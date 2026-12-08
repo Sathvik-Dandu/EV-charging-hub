@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Button, Card, CardContent, Divider, Grid, MenuItem, Skeleton, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Chip, Divider, Grid, Skeleton, Stack, Typography } from '@mui/material';
+import NearMeRounded from '@mui/icons-material/NearMeRounded';
 import PlaceOutlined from '@mui/icons-material/PlaceOutlined';
 import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
 import { stationApi } from '../../api/endpoints';
-import type { Charger, ConnectorType, Station } from '../../api/types';
+import type { Charger, Station } from '../../api/types';
 import { useAppSelector } from '../../app/store';
 import { can } from '../../config/permissions';
-import { CONNECTORS, connectorLabel } from '../../config/connectors';
+import { connectorLabel } from '../../config/connectors';
 import { money } from '../../utils/format';
-import { lowestPrice, priceFor } from '../../utils/prices';
+import { lowestPrice, priceFor, priceLabel } from '../../utils/prices';
+import StationFilters, { emptyStationFilters, toSearch, type StationFilterValue } from '../common/StationFilters';
 import StatusChip from '../common/StatusChip';
 import BookSlotDialog from '../dialogs/BookSlotDialog';
 import { brand } from '../../theme/palette';
@@ -18,14 +20,12 @@ import { brand } from '../../theme/palette';
 export default function FindChargers({ city }: { city: string }) {
   const navigate = useNavigate();
   const user = useAppSelector((s) => s.auth.user);
-  const [connector, setConnector] = useState<ConnectorType | ''>('');
-  const [cityFilter, setCityFilter] = useState('');
+  const [filters, setFilters] = useState<StationFilterValue>({ ...emptyStationFilters, city });
   const [booking, setBooking] = useState<{ station: Station; charger: Charger } | null>(null);
-  const activeCity = cityFilter || city;
   const { data: cities = [] } = useQuery({ queryKey: ['cities'], queryFn: stationApi.cities });
   const { data: stations, isLoading } = useQuery({
-    queryKey: ['stations', 'public', activeCity, connector],
-    queryFn: () => stationApi.search({ city: activeCity, connector }),
+    queryKey: ['stations', 'public', filters],
+    queryFn: () => stationApi.search(toSearch(filters)),
   });
   const canBook = can(user?.role, 'bookings:create');
 
@@ -38,24 +38,7 @@ export default function FindChargers({ city }: { city: string }) {
     <>
       <Card sx={{ mb: 3 }}>
         <CardContent>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}>
-            <TextField select label="City" value={cities.includes(activeCity) ? activeCity : ''} onChange={(e) => setCityFilter(e.target.value)} sx={{ maxWidth: { md: 240 } }}>
-              <MenuItem value="">All cities</MenuItem>
-              {cities.map((c) => (
-                <MenuItem key={c} value={c}>
-                  {c}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField select label="Connector" value={connector} onChange={(e) => setConnector(e.target.value as ConnectorType | '')} sx={{ maxWidth: { md: 240 } }}>
-              <MenuItem value="">All connectors</MenuItem>
-              {CONNECTORS.map((c) => (
-                <MenuItem key={c} value={c}>
-                  {connectorLabel(c)}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
+          <StationFilters value={filters} onChange={setFilters} cities={cities} />
         </CardContent>
       </Card>
 
@@ -71,7 +54,7 @@ export default function FindChargers({ city }: { city: string }) {
             <Box sx={{ textAlign: 'center', py: 6, borderRadius: 5, bgcolor: brand.mist }}>
               <Typography variant="h6">No stations match yet</Typography>
               <Typography color="text.secondary" sx={{ mt: 1 }}>
-                Try another city or connector. New stations appear here as soon as station owners add them.
+                Try another city, connector or a larger radius. New stations appear here as soon as station owners add them.
               </Typography>
             </Box>
           </Grid>
@@ -83,7 +66,10 @@ export default function FindChargers({ city }: { city: string }) {
                 <Typography variant="caption" className="mono" sx={{ color: brand.tealDark, fontWeight: 700 }}>
                   {station.code}
                 </Typography>
-                <Typography variant="h6">{station.name}</Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Typography variant="h6">{station.name}</Typography>
+                  {station.distanceKm !== undefined && <Chip icon={<NearMeRounded />} label={`${station.distanceKm} km`} size="small" variant="outlined" />}
+                </Stack>
                 <Stack spacing={0.5} sx={{ mt: 1, color: 'text.secondary' }}>
                   <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
                     <PlaceOutlined sx={{ fontSize: 16 }} />
@@ -108,7 +94,7 @@ export default function FindChargers({ city }: { city: string }) {
                         </Typography>
                         <Typography variant="caption" className="mono" color="text.secondary">
                           {charger.code}
-                          {priceFor(station, charger.connectorType) && ` · ${money(priceFor(station, charger.connectorType)!.pricePerKwh)}/kWh`}
+                          {priceFor(station, charger.connectorType) && ` · ${priceLabel(priceFor(station, charger.connectorType)!)}`}
                         </Typography>
                       </Box>
                       <StatusChip value={charger.status} />

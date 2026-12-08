@@ -5,6 +5,7 @@ import { CreateChargerDto } from './dto/charger.dto';
 import { chargerPowerError } from './charger.rules';
 import { AuthUser } from '../common/auth.decorators';
 import { ownsStation, scope } from '../common/scope';
+import { ROLES } from '../common/business-rules';
 
 @Injectable()
 export class ChargersService {
@@ -15,7 +16,8 @@ export class ChargersService {
 
   findAll(user: AuthUser) {
     return this.prisma.charger.findMany({
-      where: scope.chargers(user),
+      // Drivers only see chargers at approved stations
+      where: { ...scope.chargers(user), ...(user.role === ROLES.EV_OWNER && { station: { approvalStatus: 'APPROVED' } }) },
       include: { station: { select: { name: true, code: true, city: true } } },
       orderBy: { code: 'asc' },
     });
@@ -33,17 +35,19 @@ export class ChargersService {
     if (!station) throw new NotFoundException('Station not found');
     if (!ownsStation(user, station)) throw new ForbiddenException('You can only add chargers to your own stations');
 
-    const { pricePerKwh, ...chargerData } = dto;
+    const { pricePerKwh, peakPricePerKwh, ...chargerData } = dto;
     const key = { stationId: dto.stationId, connectorType: dto.connectorType };
     const hasPrice = pricePerKwh !== undefined;
-    if (!hasPrice && station.prices.length === 0) throw new BadRequestException('Set the price per kWh for this charging type');
+    if (!hasPrice && station.prices.length === 0) throw new BadRequestException('Set the normal and peak price per kWh for this charging type');
+    if (hasPrice && peakPricePerKwh === undefined) throw new BadRequestException('Set the peak price per kWh as well');
+    if (hasPrice && peakPricePerKwh! < pricePerKwh) throw new BadRequestException('Peak price cannot be lower than the normal price');
 
     const charger = await this.prisma.$transaction(async (tx) => {
       if (hasPrice) {
         await tx.price.upsert({
           where: { stationId_connectorType: key },
-          create: { ...key, pricePerKwh },
-          update: { pricePerKwh },
+          create: { ...key, pricePerKwh, peakPricePerKwh: peakPricePerKwh! },
+          update: { pricePerKwh, peakPricePerKwh },
         });
       }
       return tx.charger.create({

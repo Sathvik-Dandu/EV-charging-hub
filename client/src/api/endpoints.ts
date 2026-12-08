@@ -1,5 +1,6 @@
 import { api } from './client';
 import type {
+  ApprovalStatus,
   AuthResponse,
   Booking,
   Charger,
@@ -12,10 +13,23 @@ import type {
   RegisterResponse,
   Overview,
   Station,
+  StationDocType,
+  StationDocument,
+  StationReview,
   Ticket,
   UserRow,
   Vehicle,
 } from './types';
+
+export interface StationSearch {
+  city?: string;
+  connector?: ConnectorType | '';
+  manage?: boolean;
+  /** Only stations with a charger free right now */
+  availableOnly?: boolean;
+  /** Nearby search: your position and the radius in km */
+  near?: { lat: number; lng: number; radiusKm: number } | null;
+}
 
 const get = <T>(url: string, params?: object) => api.get<T>(url, { params }).then((r) => r.data);
 const post = <T>(url: string, body?: object) => api.post<T>(url, body).then((r) => r.data);
@@ -30,17 +44,43 @@ export const authApi = {
 };
 
 export const stationApi = {
-  search: (params: { city?: string; connector?: ConnectorType | ''; manage?: boolean }) =>
+  search: (params: StationSearch) =>
     get<Station[]>('/stations', {
-      ...params,
       city: params.city || undefined,
       connector: params.connector || undefined,
       manage: params.manage || undefined,
+      availableOnly: params.availableOnly || undefined,
+      ...(params.near && { lat: params.near.lat, lng: params.near.lng, radiusKm: params.near.radiusKm }),
     }),
   cities: () => get<string[]>('/stations/cities'),
   create: (body: object) => post<Station>('/stations', body),
   update: (id: number, body: object) => patch<Station>(`/stations/${id}`, body),
   setPrices: (id: number, body: object) => put<Station>(`/stations/${id}/prices`, body),
+  // Verification
+  reviews: (status: ApprovalStatus) => get<StationReview[]>('/stations/reviews', { status }),
+  approve: (id: number) => patch<Station>(`/stations/${id}/approve`),
+  reject: (id: number, reason: string) => patch<Station>(`/stations/${id}/reject`, { reason }),
+  resubmit: (id: number) => patch<Station>(`/stations/${id}/resubmit`),
+  documents: (id: number) => get<StationDocument[]>(`/stations/${id}/documents`),
+  uploadDocument: (id: number, type: StationDocType, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post<StationDocument>(`/stations/${id}/documents/${type}`, form, { timeout: 60000 }).then((r) => r.data);
+  },
+  /** Downloads the PDF with the login token and opens it in a new tab (or saves it if pop-ups are blocked). */
+  openDocument: async (stationId: number, documentId: number, fileName: string) => {
+    const tab = window.open('', '_blank'); // opened before the download so pop-up blockers allow it
+    try {
+      const { data } = await api.get<Blob>(`/stations/${stationId}/documents/${documentId}/file`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+      if (tab) tab.location.href = url;
+      else Object.assign(document.createElement('a'), { href: url, download: fileName }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      tab?.close();
+      throw error;
+    }
+  },
 };
 
 export const chargerApi = {

@@ -23,6 +23,7 @@ export interface StationPrice {
   id: number;
   connectorType: ConnectorType;
   pricePerKwh: number;
+  peakPricePerKwh: number;
 }
 
 export interface Charger {
@@ -52,6 +53,42 @@ export interface Station {
   owner?: { fullName: string; organization: string | null } | null;
   chargers: Charger[];
   availableCount: number;
+  /** Only in nearby search */
+  distanceKm?: number;
+  /** Verification: drivers only ever see APPROVED stations */
+  approvalStatus?: ApprovalStatus;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  isOutdoor?: boolean;
+  ipRating?: string | null;
+  discomName?: string | null;
+  loadSanctionNo?: string | null;
+  sanctionedLoadKw?: number | null;
+  meterNo?: string | null;
+  hasEarthing?: boolean;
+  hasRccb?: boolean;
+  hasMcb?: boolean;
+  hasSurgeProtection?: boolean;
+  hasEmergencyStop?: boolean;
+}
+
+export type StationDocType = 'IDENTITY_KYC' | 'CHARGER_DATASHEET' | 'ELECTRICAL_SAFETY' | 'COMMISSIONING';
+
+export interface StationDocument {
+  id: number;
+  type: StationDocType;
+  fileName: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+/** A station in the admin / manager review queue */
+export interface StationReview extends Station {
+  owner: { fullName: string; organization: string | null; email: string; phone: string | null } | null;
+  reviewedBy: { fullName: string } | null;
+  documents: StationDocument[];
+  /** What is still missing; empty = can be approved */
+  problems: string[];
 }
 
 export interface Vehicle {
@@ -80,7 +117,13 @@ export interface Invoice {
   id: number;
   invoiceNo: string;
   pricePerKwh: number;
+  peakPricePerKwh: number;
+  normalKwh: number;
+  peakKwh: number;
   energyCost: number;
+  peakCost: number;
+  idleMinutes: number;
+  idleFee: number;
   taxAmount: number;
   totalAmount: number;
   paymentStatus: 'PENDING' | 'PAID';
@@ -96,6 +139,7 @@ export interface ChargingSession {
   endedAt: string | null;
   energyKwh: number;
   durationMin: number;
+  idleMinutes: number;
   status: 'ACTIVE' | 'COMPLETED';
   batteryFull?: boolean;
   vehicle: Pick<Vehicle, 'registrationNo' | 'make' | 'model' | 'batteryKwh'>;

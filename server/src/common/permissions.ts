@@ -9,6 +9,8 @@ export const PERMISSIONS = {
   'stations:view': [ADMIN, EV_OWNER, STATION_OWNER, MANAGER],
   'stations:create': [STATION_OWNER],
   'stations:edit': [ADMIN, STATION_OWNER],
+  'stations:approve': [ADMIN, MANAGER],
+  'stations:documents': [ADMIN, STATION_OWNER, MANAGER],
   'chargers:add': [STATION_OWNER],
   'chargers:switch': [ADMIN, STATION_OWNER],
   'prices:manage': [STATION_OWNER],

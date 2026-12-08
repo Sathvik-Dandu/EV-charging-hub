@@ -25,7 +25,7 @@ export const FAQS = [
   },
   {
     q: 'How is my bill calculated?',
-    a: 'Each station owner sets one price per kWh for every charging type. Your bill is the energy delivered × that price, plus 18% GST. No hidden fees.',
+    a: 'Each station owner sets a normal and a peak price per kWh for every charging type. Energy used from 18:00 to 22:00 is billed at the peak price, the rest at the normal price. Once your battery is full you get 10 free minutes to unplug; after that an idle fee of ₹2 per minute applies. 18% GST is added to the total.',
   },
   {
     q: 'What if a charger is faulty?',

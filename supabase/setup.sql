@@ -9,10 +9,10 @@
 -- PART 1 (OPTIONAL): DROP EVERYTHING. Deletes all Charge Hub data.
 -- =====================================================================
 DROP TABLE IF EXISTS "Enquiry", "AuditLog", "MaintenanceTicket", "Invoice", "ChargingSession",
-  "Booking", "ChargerStatusLog", "Charger", "Price", "Station", "Tariff", "Vehicle", "User", "Role",
+  "Booking", "ChargerStatusLog", "Charger", "Price", "StationDocument", "Station", "Tariff", "Vehicle", "User", "Role",
   "_prisma_migrations" CASCADE;
 DROP TYPE IF EXISTS "ConnectorType", "ChargerStatus", "BookingStatus", "SessionStatus", "PaymentStatus",
-  "TicketStatus", "ApprovalStatus", "EnquiryCategory", "EnquiryStatus", "TicketPriority" CASCADE;
+  "TicketStatus", "ApprovalStatus", "EnquiryCategory", "EnquiryStatus", "TicketPriority", "StationDocType" CASCADE;
 
 
 -- =====================================================================
@@ -49,6 +49,9 @@ CREATE TYPE "EnquiryCategory" AS ENUM ('BOOKING', 'BILLING', 'CHARGER', 'ACCOUNT
 
 -- CreateEnum
 CREATE TYPE "EnquiryStatus" AS ENUM ('NEW', 'IN_PROGRESS', 'RESOLVED');
+
+-- CreateEnum
+CREATE TYPE "StationDocType" AS ENUM ('IDENTITY_KYC', 'CHARGER_DATASHEET', 'ELECTRICAL_SAFETY', 'COMMISSIONING');
 
 -- CreateEnum
 CREATE TYPE "TicketPriority" AS ENUM ('LOW', 'MEDIUM', 'HIGH');
@@ -109,10 +112,39 @@ CREATE TABLE "Station" (
     "closesAt" TEXT NOT NULL DEFAULT '23:59',
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "ownerId" INTEGER,
+    "approvalStatus" "ApprovalStatus" NOT NULL DEFAULT 'PENDING',
+    "rejectionReason" TEXT,
+    "reviewedById" INTEGER,
+    "reviewedAt" TIMESTAMP(3),
+    "isOutdoor" BOOLEAN NOT NULL DEFAULT true,
+    "ipRating" TEXT,
+    "discomName" TEXT,
+    "loadSanctionNo" TEXT,
+    "sanctionedLoadKw" DOUBLE PRECISION,
+    "meterNo" TEXT,
+    "hasEarthing" BOOLEAN NOT NULL DEFAULT false,
+    "hasRccb" BOOLEAN NOT NULL DEFAULT false,
+    "hasMcb" BOOLEAN NOT NULL DEFAULT false,
+    "hasSurgeProtection" BOOLEAN NOT NULL DEFAULT false,
+    "hasEmergencyStop" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "Station_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "StationDocument" (
+    "id" SERIAL NOT NULL,
+    "stationId" INTEGER NOT NULL,
+    "type" "StationDocType" NOT NULL,
+    "fileName" TEXT NOT NULL,
+    "storedName" TEXT NOT NULL,
+    "sizeBytes" INTEGER NOT NULL,
+    "uploadedById" INTEGER NOT NULL,
+    "uploadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "StationDocument_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -148,6 +180,7 @@ CREATE TABLE "Price" (
     "stationId" INTEGER NOT NULL,
     "connectorType" "ConnectorType" NOT NULL,
     "pricePerKwh" DOUBLE PRECISION NOT NULL,
+    "peakPricePerKwh" DOUBLE PRECISION NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -181,6 +214,7 @@ CREATE TABLE "ChargingSession" (
     "endedAt" TIMESTAMP(3),
     "energyKwh" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "durationMin" INTEGER NOT NULL DEFAULT 0,
+    "idleMinutes" INTEGER NOT NULL DEFAULT 0,
     "status" "SessionStatus" NOT NULL DEFAULT 'ACTIVE',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -194,7 +228,13 @@ CREATE TABLE "Invoice" (
     "invoiceNo" TEXT NOT NULL,
     "sessionId" INTEGER NOT NULL,
     "pricePerKwh" DOUBLE PRECISION NOT NULL,
+    "peakPricePerKwh" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "normalKwh" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "peakKwh" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "energyCost" DOUBLE PRECISION NOT NULL,
+    "peakCost" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "idleMinutes" INTEGER NOT NULL DEFAULT 0,
+    "idleFee" DOUBLE PRECISION NOT NULL DEFAULT 0,
     "taxAmount" DOUBLE PRECISION NOT NULL,
     "totalAmount" DOUBLE PRECISION NOT NULL,
     "paymentStatus" "PaymentStatus" NOT NULL DEFAULT 'PENDING',
@@ -270,6 +310,12 @@ CREATE UNIQUE INDEX "Station_code_key" ON "Station"("code");
 CREATE INDEX "Station_city_idx" ON "Station"("city");
 
 -- CreateIndex
+CREATE INDEX "Station_approvalStatus_idx" ON "Station"("approvalStatus");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "StationDocument_stationId_type_key" ON "StationDocument"("stationId", "type");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "Charger_code_key" ON "Charger"("code");
 
 -- CreateIndex
@@ -322,6 +368,15 @@ ALTER TABLE "Vehicle" ADD CONSTRAINT "Vehicle_ownerId_fkey" FOREIGN KEY ("ownerI
 
 -- AddForeignKey
 ALTER TABLE "Station" ADD CONSTRAINT "Station_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Station" ADD CONSTRAINT "Station_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StationDocument" ADD CONSTRAINT "StationDocument_stationId_fkey" FOREIGN KEY ("stationId") REFERENCES "Station"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "StationDocument" ADD CONSTRAINT "StationDocument_uploadedById_fkey" FOREIGN KEY ("uploadedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Charger" ADD CONSTRAINT "Charger_stationId_fkey" FOREIGN KEY ("stationId") REFERENCES "Station"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
